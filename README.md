@@ -2,6 +2,8 @@
 
 This repository contains the CareLog coursework project for FIT1056 (Semester 2, 2025). The application is split into a FastAPI backend and a Streamlit frontend. This README explains how to set up a local development environment and run both services.
 
+Link to repo: https://github.com/7hrn1/FIT1056-Sem2-2025/tree/group
+
 ---
 
 ## 1. Prerequisites

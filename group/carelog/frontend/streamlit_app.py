@@ -157,7 +157,7 @@ def admin_dashboard():
                 if resp and resp.status_code == 201:
                     data = parse_json(resp) or {}
                     st.success(data.get("message", "User created"))
-                    st.experimental_rerun()
+                    st.rerun()
                 elif resp is not None:
                     st.error(get_error_message(resp))
 
@@ -176,7 +176,7 @@ def admin_dashboard():
                 if resp and resp.status_code == 201:
                     data = parse_json(resp) or {}
                     st.success(data.get("message", "Patient created"))
-                    st.experimental_rerun()
+                    st.rerun()
                 elif resp is not None:
                     st.error(get_error_message(resp))
 
@@ -200,7 +200,7 @@ def admin_dashboard():
                     if resp and resp.status_code == 200:
                         data = parse_json(resp) or {}
                         st.success(data.get("message", "Patient updated"))
-                        st.experimental_rerun()
+                        st.rerun()
                     elif resp is not None:
                         st.error(get_error_message(resp))
 
@@ -222,7 +222,7 @@ def admin_dashboard():
                 if resp and resp.status_code == 200:
                     data = parse_json(resp) or {}
                     st.success(data.get("message", "Status updated"))
-                    st.experimental_rerun()
+                    st.rerun()
                 elif resp is not None:
                     st.error(get_error_message(resp))
 

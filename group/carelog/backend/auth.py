@@ -14,14 +14,22 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 8
 
 PASSWORD_REGEX = re.compile(r"^(?=.{8,})(?=.*[A-Z])(?=.*\d).*$")
-# At least 8 chars, one uppercase, one number -- per NFR01. :contentReference[oaicite:5]{index=5}
 
-def verify_password(plain, hashed):
-    return pwd_context.verify(plain, hashed)
+def _truncate_for_bcrypt(secret: str) -> str:
+    """Return ``secret`` capped at 72 characters to satisfy bcrypt limits."""
 
-def get_password_hash(password):
-    # bcrypt only supports passwords up to 72 bytes
-    return pwd_context.hash(password[:72])
+    return secret[:72]
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    """Return True when ``plain`` matches ``hashed`` after bcrypt-friendly truncation."""
+
+    return pwd_context.verify(_truncate_for_bcrypt(plain), hashed)
+
+def get_password_hash(password: str) -> str:
+    """Hash ``password`` after trimming to bcrypt's 72 character limit."""
+
+    return pwd_context.hash(_truncate_for_bcrypt(password))
 
 def validate_password_policy(password: str):
     if not PASSWORD_REGEX.match(password):

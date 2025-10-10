@@ -2,7 +2,7 @@
 
 This repository contains the CareLog coursework project for FIT1056 (Semester 2, 2025). The application is split into a FastAPI backend and a Streamlit frontend. This README explains how to set up a local development environment and run both services.
 
-Link to repo: https://github.com/7hrn1/FIT1056-Sem2-2025/tree/group
+Link to repo: https://github.com/7hrn1/FIT1056-Sem2-2025/tree/project
 
 ---
 
@@ -10,18 +10,18 @@ Link to repo: https://github.com/7hrn1/FIT1056-Sem2-2025/tree/group
 
 | Tool | Version | Notes |
 | --- | --- | --- |
-| Python | 3.13.x | The repo ships with a virtual environment tracked under `group/carelog/venv`. You can recreate it if needed. |
+| Python | 3.13.x | The repo ships with a virtual environment tracked under `project/carelog/venv`. You can recreate it if needed. |
 | pip | bundled with Python | Used to install dependencies. |
 | Node/npm | _Not required_ | Streamlit is pure Python. |
 
-If you prefer to start from a clean environment, delete the existing `group/carelog/venv` folder first.
+If you prefer to start from a clean environment, delete the existing `project/carelog/venv` folder first.
 
 ---
 
 ## 2. Project structure
 
 ```
-group/carelog/
+project/carelog/
 ├── backend/         # FastAPI application
 ├── frontend/        # Streamlit dashboard
 ├── requirements.txt # Pinned Python dependencies
@@ -32,7 +32,7 @@ group/carelog/
 
 ## 3. Installing dependencies
 
-From the `group/carelog` directory:
+From the `project/carelog` directory:
 
 ```bash
 # (optional) recreate a fresh virtual environment
@@ -50,7 +50,7 @@ The requirements file pins all backend and frontend dependencies, including Fast
 
 ## 4. Running the backend (FastAPI)
 
-From `group/carelog` with the virtual environment activated:
+From `project/carelog` with the virtual environment activated:
 
 ```bash
 uvicorn backend.main:app --reload --port 8000
@@ -75,7 +75,7 @@ The backend seeds a default admin user on startup:
 In another terminal (keep the backend running), activate the same virtual environment and launch Streamlit:
 
 ```bash
-cd group/carelog
+cd project/carelog
 source venv/bin/activate
 streamlit run frontend/streamlit_app.py
 ```
@@ -94,7 +94,7 @@ The dashboard connects to the FastAPI server at `http://localhost:8000`. Log in 
 
 ## 7. Development tips
 
-- Use VS Code’s Python extension; the workspace settings point to `group/carelog/venv/bin/python`.
+- Use VS Code’s Python extension; the workspace settings point to `project/carelog/venv/bin/python`.
 - Format code with `black` or `ruff` (add to requirements if desired).
 - Consider adding `.env` support or configuration modules for production secrets.
 

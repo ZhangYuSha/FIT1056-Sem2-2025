@@ -454,11 +454,13 @@ def insight_form():
 
     role = (st.session_state.role or "").lower()
     if role == "nurse" and st.session_state.assigned_patients:
-        patient_id = st.selectbox("Patient", st.session_state.assigned_patients)
+        # Use a unique key for the selectbox as well
+        patient_id = st.selectbox("Patient", st.session_state.assigned_patients, key="insight_patient_select")
     else:
-        patient_id = st.text_input("Patient ID")
+        # ✅ Unique key prevents duplicate ID conflict
+        patient_id = st.text_input("Patient ID", key="insight_patient_id")
 
-    note = st.text_area("Note")
+    note = st.text_area("Note", key="insight_note")
 
     # Fetch tags from API
     tags_resp = api_get("/tags")
@@ -469,9 +471,11 @@ def insight_form():
     elif tags_resp is not None:
         st.error(get_error_message(tags_resp))
 
-    chosen_tags = st.multiselect("Tags", tags)
+    # ✅ Add key to multiselect too
+    chosen_tags = st.multiselect("Tags", tags, key="insight_tags")
 
-    if st.button("Save Insight"):
+    # ✅ Add key to the button
+    if st.button("Save Insight", key="save_insight_btn"):
         if not patient_id:
             st.error("Patient ID is required")
             return

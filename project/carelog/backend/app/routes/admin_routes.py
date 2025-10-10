@@ -1,6 +1,29 @@
+"""
+backend/app/routes/admin_routes.py
+==================================
+
+This module defines all **Admin-facing API routes** in the CareLog backend.
+
+It provides functionality for:
+    - Creating and managing user accounts
+    - Assigning patients to users (e.g., nurses or doctors)
+    - Creating, updating, listing, and deactivating patients
+    - Automatically recording all admin actions in the audit log
+
+All routes in this file are protected — only users with the "admin" role
+can access them (with a few exceptions where doctors/nurses can update patient details).
+
+Key Components:
+---------------
+- Uses FastAPI’s `APIRouter` for clean modular route definitions.
+- Integrates with SQLAlchemy ORM for database interaction.
+- Depends on authentication and authorization logic from `deps.py`.
+- Each action writes to the `AuditLog` table for traceability.
+
+"""
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from uuid import uuid4
 from backend.models import User, Patient
 from backend.schemas import UserCreate, UserUpdate, PatientCreate, PatientUpdate, PatientDeactivate
 from backend.auth import get_password_hash as hash_password
@@ -8,58 +31,143 @@ from ..deps import get_db, require_role
 from ..audit import audit_log
 from backend import crud
 
-router = APIRouter(prefix="/admin", tags=["Admin"])
+# -----------------------------------------------------------------------------
+# ROUTER CONFIGURATION
+# -----------------------------------------------------------------------------
 
+router = APIRouter(
+    prefix="/admin",
+    tags=["Admin"],
+    responses={403: {"description": "Forbidden - Insufficient Permissions"}},
+)
+
+# Allowed roles for validation
 ALLOWED_ROLES = {"admin", "doctor", "nurse"}
 
 
+# -----------------------------------------------------------------------------
+# HELPER FUNCTIONS
+# -----------------------------------------------------------------------------
+
 def _normalize_role(role: str) -> str:
+    """
+    Normalize a role string to lowercase and strip whitespace.
+
+    Args:
+        role (str): The role value (e.g., "Admin", " DOCTOR ", "nurse").
+    Returns:
+        str: The normalized lowercase role string (e.g., "admin").
+    """
     return (role or "").strip().lower()
 
 
 def _ensure_valid_role(role: str):
+    """
+    Validate and normalize a user role.
+
+    Ensures that only supported roles (`admin`, `doctor`, `nurse`)
+    can be assigned to new or existing users.
+
+    Args:
+        role (str): Role value to validate.
+    Returns:
+        str: The normalized valid role.
+
+    Raises:
+        HTTPException: If the role is invalid or unsupported.
+    """
     normalized = _normalize_role(role)
     if normalized not in ALLOWED_ROLES:
-        raise HTTPException(status_code=400, detail=f"Unsupported role '{role}'")
+        raise HTTPException(
+            status_code=400, detail=f"Unsupported role '{role}'. Allowed roles: {', '.join(ALLOWED_ROLES)}"
+        )
     return normalized
 
-# -----------------------------------------------------
-# USER MANAGEMENT
-# -----------------------------------------------------
-@router.post("/users", status_code=201)
-def create_user(payload: UserCreate,
-                db: Session = Depends(get_db),
-                current_user=Depends(require_role("admin"))):
-    # Enforce password policy
-    import re
-    if not re.match(r'^(?=.*[A-Z])(?=.*\d).{8,}$', payload.password):
-        raise HTTPException(status_code=400, detail="Password must be at least 8 chars, include 1 uppercase and 1 number")
 
-    # Ensure unique username
+# -----------------------------------------------------------------------------
+# USER MANAGEMENT ROUTES
+# -----------------------------------------------------------------------------
+
+@router.post("/users", status_code=201)
+def create_user(
+    payload: UserCreate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    """
+    Create a new system user (Admin-only action).
+
+    Validations:
+    ------------
+    - Password must contain at least 8 characters, one uppercase letter, and one number.
+    - Username must be unique.
+    - Role must be one of: admin, doctor, nurse.
+
+    The new user can optionally be assigned patients during creation.
+
+    Audit Log:
+    -----------
+    Records `create_user` with the created user’s ID, role, and assigned patients.
+    """
+    import re
+
+    # Validate password strength
+    if not re.match(r'^(?=.*[A-Z])(?=.*\d).{8,}$', payload.password):
+        raise HTTPException(
+            status_code=400,
+            detail="Password must be at least 8 chars long, include 1 uppercase letter and 1 number."
+        )
+
+    # Ensure username uniqueness
     if db.query(User).filter(User.username == payload.username).first():
         raise HTTPException(status_code=400, detail="Username already exists")
 
+    # Validate role
     role_value = _ensure_valid_role(payload.role)
+
+    # Create new user record
     new_user = User(
         username=payload.username,
         hashed_password=hash_password(payload.password),
         role=role_value,
     )
     db.add(new_user)
-    db.flush()
+    db.flush()  # Temporarily persist to assign an ID
+
+    # Assign patients (if any)
     try:
         crud.sync_user_assignments(db, new_user, payload.assigned_patient_ids or [])
         db.commit()
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc))
+
     db.refresh(new_user)
-    audit_log(db, current_user.id, "create_user", {"user_id": new_user.id, "role": new_user.role, "assigned": payload.assigned_patient_ids})
+    audit_log(db, current_user.id, "create_user", {
+        "user_id": new_user.id,
+        "role": new_user.role,
+        "assigned": payload.assigned_patient_ids
+    })
+
     return {"message": f"User '{payload.username}' created", "user_id": new_user.id}
 
 
 @router.get("/users")
-def list_users(db: Session = Depends(get_db), current_user=Depends(require_role("admin"))):
+def list_users(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    """
+    Retrieve a list of all users in the system (Admin only).
+
+    Returns:
+    --------
+    A JSON list of users with:
+    - ID
+    - Username
+    - Role
+    - Assigned patient IDs
+    """
     users = db.query(User).all()
     return [
         {
@@ -73,58 +181,132 @@ def list_users(db: Session = Depends(get_db), current_user=Depends(require_role(
 
 
 @router.put("/users/{user_id}")
-def update_user(user_id: int, payload: UserUpdate,
-                db: Session = Depends(get_db),
-                current_user=Depends(require_role("admin"))):
+def update_user(
+    user_id: int,
+    payload: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    """
+    Update an existing user’s details (Admin only).
+
+    Features:
+    ----------
+    - Modify user role or password.
+    - Reassign patients.
+
+    Raises:
+    -------
+    - 404 if user not found.
+    - 400 if role or patient assignment invalid.
+
+    Logs:
+    -----
+    Creates an audit log entry "update_user" after successful change.
+    """
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(404, "User not found")
+
     user.role = _ensure_valid_role(payload.role)
+
     if payload.password:
         user.hashed_password = hash_password(payload.password)
+
     try:
         crud.sync_user_assignments(db, user, payload.assigned_patient_ids or [])
         db.commit()
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc))
-    audit_log(db, current_user.id, "update_user", {"user_id": user.id, "assigned": payload.assigned_patient_ids})
+
+    audit_log(db, current_user.id, "update_user", {
+        "user_id": user.id,
+        "assigned": payload.assigned_patient_ids
+    })
     return {"message": "User updated"}
 
 
 @router.delete("/users/{user_id}")
-def delete_user(user_id: int, db: Session = Depends(get_db), current_user=Depends(require_role("admin"))):
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    """
+    Delete a user account from the system (Admin only).
+
+    Raises:
+    -------
+    - 404 if user not found.
+
+    Logs:
+    -----
+    Records a `delete_user` entry in the audit log.
+    """
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(404, "User not found")
+
     db.delete(user)
     db.commit()
     audit_log(db, current_user.id, "delete_user", {"user_id": user_id})
     return {"message": "User deleted"}
 
 
-# -----------------------------------------------------
-# PATIENT MANAGEMENT
-# -----------------------------------------------------
+# -----------------------------------------------------------------------------
+# PATIENT MANAGEMENT ROUTES
+# -----------------------------------------------------------------------------
+
 @router.post("/patients", status_code=201)
-def create_patient(payload: PatientCreate, db: Session = Depends(get_db), current_user=Depends(require_role("admin"))):
+def create_patient(
+    payload: PatientCreate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    """
+    Create a new patient record in the database (Admin only).
+
+    Validations:
+    ------------
+    - Patient ID must be unique.
+    - Name and date of birth must be provided.
+
+    Logs:
+    -----
+    Records a `create_patient` audit entry with the patient’s ID.
+    """
     if db.query(Patient).filter(Patient.patient_id == payload.patient_id).first():
         raise HTTPException(400, "Patient ID already exists")
+
     new_patient = Patient(
         patient_id=payload.patient_id,
         name=payload.name,
         date_of_birth=payload.date_of_birth,
         active=payload.active,
     )
+
     db.add(new_patient)
     db.commit()
     db.refresh(new_patient)
+
     audit_log(db, current_user.id, "create_patient", {"patient_id": new_patient.patient_id})
     return {"message": f"Patient {new_patient.name} added", "id": new_patient.id}
 
 
 @router.get("/patients")
-def list_patients(db: Session = Depends(get_db), current_user=Depends(require_role("admin"))):
+def list_patients(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    """
+    Retrieve all patient records (Admin only).
+
+    Returns:
+    --------
+    A list of patient summaries:
+    - ID, patient_id, name, active status, and date of birth.
+    """
     patients = db.query(Patient).all()
     return [
         {
@@ -139,34 +321,77 @@ def list_patients(db: Session = Depends(get_db), current_user=Depends(require_ro
 
 
 @router.put("/patients/{patient_id}")
-def update_patient(patient_id: str, payload: PatientUpdate,
-                   db: Session = Depends(get_db),
-                   current_user=Depends(require_role("admin", "doctor", "nurse"))):
+def update_patient(
+    patient_id: str,
+    payload: PatientUpdate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin", "doctor", "nurse"))
+):
+    """
+    Update patient details.
+
+    Access Control:
+    ----------------
+    - Admins & Doctors: Can update any patient.
+    - Nurses: Can only update patients assigned to them.
+
+    Updates supported:
+    - Name
+    - Date of birth
+    - Active status
+
+    Logs:
+    -----
+    Records an `update_patient` audit entry.
+    """
     patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
+
     if current_user.role == "nurse":
         if not crud.is_user_assigned_to_patient(current_user.id, patient.id):
             raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
+
     if payload.name is not None:
         patient.name = payload.name
     if payload.date_of_birth is not None:
         patient.date_of_birth = payload.date_of_birth
     if payload.active is not None:
         patient.active = payload.active
+
     db.commit()
     audit_log(db, current_user.id, "update_patient", {"patient_id": patient_id})
     return {"message": "Patient updated"}
 
 
 @router.patch("/patients/{patient_id}/status")
-def set_patient_status(patient_id: str, payload: PatientDeactivate,
-                       db: Session = Depends(get_db),
-                       current_user=Depends(require_role("admin"))):
+def set_patient_status(
+    patient_id: str,
+    payload: PatientDeactivate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    """
+    Activate or deactivate a patient record (Admin only).
+
+    Purpose:
+    ---------
+    Used for soft deletion — instead of permanently removing a patient,
+    their active status can be toggled off.
+
+    Logs:
+    -----
+    Records `set_patient_status` action in the audit log.
+    """
     patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
+
     patient.active = payload.active
     db.commit()
-    audit_log(db, current_user.id, "set_patient_status", {"patient_id": patient_id, "active": payload.active})
+
+    audit_log(db, current_user.id, "set_patient_status", {
+        "patient_id": patient_id,
+        "active": payload.active
+    })
     return {"message": "Patient status updated", "active": patient.active}

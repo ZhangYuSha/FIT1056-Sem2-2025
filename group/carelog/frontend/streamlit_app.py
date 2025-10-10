@@ -1,12 +1,48 @@
-# streamlit_app.py
+"""
+CareLog MVP Streamlit Frontend
+==============================
+
+This Streamlit application provides a graphical interface for interacting with
+the CareLog backend API. It supports authentication, patient and user management,
+and clinical observation logging.
+
+Main Features:
+---------------
+1. **Authentication:** Login/logout for admin, doctor, and nurse roles.
+2. **Admin Dashboard:** Create/update users and patients, toggle patient status.
+3. **Clinical Observations:** Log daily patient observations with structured data.
+4. **Human-Centred Insights:** Add qualitative insights with tagging.
+5. **Role-based Access:** Different views and permissions for admin, doctor, and nurse.
+
+Backend Requirements:
+---------------------
+The backend API must be running at `http://localhost:8000` and implement the following endpoints:
+- `/auth/login`
+- `/admin/users`, `/admin/patients`
+- `/me/assignments`
+- `/observation/options`
+- `/observations`
+- `/insights`
+- `/tags`
+
+Author: Tharani Prathaban
+Date: October 2025
+"""
+
 import streamlit as st
 import httpx
 from typing import Any, Dict, List, Optional
 
+# Base URL for backend API
 API = "http://localhost:8000"
 
+# Streamlit page setup
 st.set_page_config(page_title="CareLog MVP", layout="centered")
 st.title("CareLog MVP — Authentication + Patient + Logs")
+
+# -------------------------------
+# Session State Initialization
+# -------------------------------
 
 DEFAULT_STATE = {
     "token": None,
@@ -21,14 +57,42 @@ for key, default in DEFAULT_STATE.items():
         st.session_state[key] = default
 
 
+# -------------------------------
+# Utility Functions
+# -------------------------------
+
 def _auth_headers() -> Dict[str, str]:
+    """
+    Build authorization headers for API requests.
+
+    Returns:
+        dict: Headers containing the Bearer token if the user is logged in.
+    """
     headers: Dict[str, str] = {}
     if st.session_state.token:
         headers["Authorization"] = f"Bearer {st.session_state.token}"
     return headers
 
 
-def api_request(method: str, path: str, *, json: Optional[Dict[str, Any]] = None, params: Optional[Dict[str, Any]] = None):
+def api_request(
+    method: str,
+    path: str,
+    *,
+    json: Optional[Dict[str, Any]] = None,
+    params: Optional[Dict[str, Any]] = None
+) -> Optional[httpx.Response]:
+    """
+    General-purpose function to send API requests.
+
+    Args:
+        method (str): HTTP method ("GET", "POST", etc.)
+        path (str): API endpoint path (e.g., "/admin/users")
+        json (dict, optional): JSON payload for POST/PUT requests
+        params (dict, optional): Query parameters for GET requests
+
+    Returns:
+        Optional[httpx.Response]: Response object or None if request fails
+    """
     try:
         response = httpx.request(
             method,
@@ -46,26 +110,34 @@ def api_request(method: str, path: str, *, json: Optional[Dict[str, Any]] = None
         st.warning("Session expired. Please log in again.")
         logout()
         return None
+
     return response
 
 
 def api_get(path: str, params: Optional[Dict[str, Any]] = None):
+    """Shortcut for GET requests."""
     return api_request("GET", path, params=params)
 
 
 def api_post(path: str, payload: Dict[str, Any]):
+    """Shortcut for POST requests."""
     return api_request("POST", path, json=payload)
 
 
 def api_put(path: str, payload: Dict[str, Any]):
+    """Shortcut for PUT requests."""
     return api_request("PUT", path, json=payload)
 
 
 def api_patch(path: str, payload: Dict[str, Any]):
+    """Shortcut for PATCH requests."""
     return api_request("PATCH", path, json=payload)
 
 
 def logout():
+    """
+    Clear session and logout the current user.
+    """
     st.session_state.token = None
     st.session_state.role = None
     st.session_state.user_id = None
@@ -73,6 +145,15 @@ def logout():
 
 
 def parse_json(response: Optional[httpx.Response]) -> Optional[Any]:
+    """
+    Safely parse JSON from an API response.
+
+    Args:
+        response (httpx.Response): API response
+
+    Returns:
+        dict | list | None: Parsed JSON or None if invalid
+    """
     if response is None:
         return None
     try:
@@ -82,8 +163,19 @@ def parse_json(response: Optional[httpx.Response]) -> Optional[Any]:
 
 
 def get_error_message(response: Optional[httpx.Response], fallback: str = "Request failed") -> str:
+    """
+    Extracts a user-friendly error message from an API response.
+
+    Args:
+        response (httpx.Response): The API response.
+        fallback (str): Fallback message if no detail found.
+
+    Returns:
+        str: Human-readable error message.
+    """
     if response is None:
         return fallback
+
     payload = parse_json(response)
     if isinstance(payload, dict):
         detail = payload.get("detail") or payload.get("message")
@@ -91,6 +183,7 @@ def get_error_message(response: Optional[httpx.Response], fallback: str = "Reque
             detail = "; ".join(str(item) for item in detail)
         if detail:
             return str(detail)
+
     text = (response.text or "").strip()
     if text:
         return text
@@ -98,9 +191,13 @@ def get_error_message(response: Optional[httpx.Response], fallback: str = "Reque
 
 
 def refresh_assignments():
+    """
+    Refresh the list of patients assigned to the logged-in nurse/doctor.
+    """
     if not st.session_state.token:
         st.session_state.assigned_patients = []
         return
+
     resp = api_get("/me/assignments")
     if resp and resp.status_code == 200:
         data = parse_json(resp) or {}
@@ -108,6 +205,13 @@ def refresh_assignments():
 
 
 def ensure_observation_options(force: bool = False):
+    """
+    Retrieve observation options (mood, eating habits, pain scale) from the API
+    and store them in session state.
+
+    Args:
+        force (bool): If True, forces a reload even if already cached.
+    """
     if st.session_state.observation_options and not force:
         return
     resp = api_get("/observation/options")
@@ -115,12 +219,28 @@ def ensure_observation_options(force: bool = False):
         st.session_state.observation_options = parse_json(resp)
 
 
+# -------------------------------
+# Admin Dashboard
+# -------------------------------
+
 def admin_dashboard():
+    """
+    Display the Admin Dashboard for managing users and patients.
+
+    Features:
+        - Add new users (admin, doctor, nurse)
+        - Add new patients
+        - Update patient details
+        - Toggle patient active/inactive status
+        - View all users and patients
+    """
     st.header("Admin Dashboard")
 
+    # Fetch all patients
     patients: List[Dict[str, Any]] = []
     patient_lookup: Dict[str, Dict[str, Any]] = {}
     patients_resp = api_get("/admin/patients")
+
     if patients_resp and patients_resp.status_code == 200:
         data = parse_json(patients_resp) or []
         if isinstance(data, list):
@@ -131,18 +251,19 @@ def admin_dashboard():
 
     patient_choices = list(patient_lookup.keys())
 
+    # ---------- User Management ----------
     st.subheader("👤 Add New User")
     with st.form("create_user_form"):
-        username = st.text_input("Username", key="new_user_username")
-        password = st.text_input("Password", type="password", key="new_user_password")
-        role_choice = st.selectbox("Role", ["admin", "doctor", "nurse"], format_func=lambda r: r.capitalize(), key="new_user_role")
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        role_choice = st.selectbox("Role", ["admin", "doctor", "nurse"], format_func=str.capitalize)
         assigned = st.multiselect(
             "Assign patients (optional)",
             options=patient_choices,
             format_func=lambda pid: f"{pid} – {patient_lookup.get(pid, {}).get('name', '')}",
-            key="new_user_patients",
         )
         submitted = st.form_submit_button("Create User")
+
         if submitted:
             if not username or not password:
                 st.error("Username and password are required")
@@ -161,12 +282,14 @@ def admin_dashboard():
                 elif resp is not None:
                     st.error(get_error_message(resp))
 
+    # ---------- Patient Management ----------
     st.subheader("🏥 Add New Patient")
     with st.form("create_patient_form"):
-        pid = st.text_input("Patient ID", key="new_patient_id")
-        pname = st.text_input("Patient Name", key="new_patient_name")
-        dob = st.date_input("Date of Birth", key="new_patient_dob")
+        pid = st.text_input("Patient ID")
+        pname = st.text_input("Patient Name")
+        dob = st.date_input("Date of Birth")
         submitted = st.form_submit_button("Create Patient")
+
         if submitted:
             if not pid or not pname:
                 st.error("Patient ID and name are required")
@@ -180,19 +303,22 @@ def admin_dashboard():
                 elif resp is not None:
                     st.error(get_error_message(resp))
 
+    # ---------- Update Patient ----------
     if patients:
         st.subheader("✏️ Update Patient Details")
         with st.form("update_patient_details"):
             selected_pid = st.selectbox("Select patient", patient_choices, format_func=lambda pid: f"{pid} – {patient_lookup[pid]['name']}")
-            new_name = st.text_input("New name (optional)", key="update_name")
-            new_dob = st.text_input("New date of birth (YYYY-MM-DD)", key="update_dob")
+            new_name = st.text_input("New name (optional)")
+            new_dob = st.text_input("New date of birth (YYYY-MM-DD)")
             submitted = st.form_submit_button("Save Changes")
+
             if submitted:
                 payload = {}
                 if new_name.strip():
                     payload["name"] = new_name.strip()
                 if new_dob.strip():
                     payload["date_of_birth"] = new_dob.strip()
+
                 if not payload:
                     st.info("No changes to apply.")
                 else:
@@ -204,18 +330,14 @@ def admin_dashboard():
                     elif resp is not None:
                         st.error(get_error_message(resp))
 
+        # ---------- Toggle Patient Status ----------
         st.subheader("🔁 Toggle Patient Status")
         with st.form("toggle_patient_status"):
-            status_pid = st.selectbox("Patient", patient_choices, format_func=lambda pid: f"{pid} – {patient_lookup[pid]['name']}", key="status_pid")
+            status_pid = st.selectbox("Patient", patient_choices, format_func=lambda pid: f"{pid} – {patient_lookup[pid]['name']}")
             current_active = patient_lookup[status_pid].get("active", True)
-            desired_status_label = st.radio(
-                "Status",
-                options=["Active", "Inactive"],
-                index=0 if current_active else 1,
-                key="status_radio",
-                horizontal=True,
-            )
+            desired_status_label = st.radio("Status", ["Active", "Inactive"], index=0 if current_active else 1, horizontal=True)
             submitted = st.form_submit_button("Update Status")
+
             if submitted:
                 desired_active = desired_status_label == "Active"
                 resp = api_patch(f"/admin/patients/{status_pid}/status", {"active": desired_active})
@@ -226,6 +348,7 @@ def admin_dashboard():
                 elif resp is not None:
                     st.error(get_error_message(resp))
 
+    # ---------- Display Tables ----------
     st.markdown("---")
     st.subheader("📋 Users")
     users_resp = api_get("/admin/users")
@@ -243,7 +366,18 @@ def admin_dashboard():
         st.dataframe(patients)
 
 
+# -------------------------------
+# Observation Form (Doctor/Nurse)
+# -------------------------------
+
 def observation_form():
+    """
+    Form for doctors and nurses to record patient clinical observations.
+
+    Includes:
+        - Mood, eating habits, pain level
+        - Diagnosis and vitals
+    """
     ensure_observation_options()
     options = st.session_state.observation_options or {}
     mood_options = options.get("mood", [])
@@ -254,32 +388,31 @@ def observation_form():
 
     role = (st.session_state.role or "").lower()
     patient_id: Optional[str] = None
+
+    # Auto-populate for nurses with assignments
     if role == "nurse" and st.session_state.assigned_patients:
-        patient_id = st.selectbox(
-            "Patient",
-            st.session_state.assigned_patients,
-            key="obs_patient_select",
-        )
+        patient_id = st.selectbox("Patient", st.session_state.assigned_patients)
     else:
-        patient_id = st.text_input("Patient ID", key="obs_patient_input")
+        patient_id = st.text_input("Patient ID")
 
     mood_display = ["Select mood..."] + mood_options
-    mood_choice = st.selectbox("Mood", mood_display, key="obs_mood")
-    mood = None if mood_choice == "Select mood..." else mood_choice
-
     eating_display = ["Select eating habit..."] + eating_options
-    eating_choice = st.selectbox("Eating habits", eating_display, key="obs_eating")
+
+    mood_choice = st.selectbox("Mood", mood_display)
+    eating_choice = st.selectbox("Eating habits", eating_display)
+
+    mood = None if mood_choice == "Select mood..." else mood_choice
     eating = None if eating_choice == "Select eating habit..." else eating_choice
 
-    skip_pain = st.checkbox("No pain rating", key="obs_skip_pain")
+    skip_pain = st.checkbox("No pain rating")
     pain_level = None
     if not skip_pain and pain_range:
         pain_level = st.slider("Pain level", min_value=min(pain_range), max_value=max(pain_range), value=pain_range[-1])
 
-    diagnosis = st.text_input("Diagnosis / brief note", key="obs_diagnosis")
-    vitals = st.text_area("Vitals (required)", key="obs_vitals")
+    diagnosis = st.text_input("Diagnosis / brief note")
+    vitals = st.text_area("Vitals (required)")
 
-    if st.button("Save Observation", key="obs_submit"):
+    if st.button("Save Observation"):
         if not patient_id:
             st.error("Patient ID is required")
             return
@@ -305,20 +438,29 @@ def observation_form():
             st.error(get_error_message(resp))
 
 
+# -------------------------------
+# Human-Centred Insight Form
+# -------------------------------
+
 def insight_form():
+    """
+    Form for nurses and doctors to record qualitative insights about patients.
+
+    Features:
+        - Add free-text notes
+        - Tag with predefined categories from API
+    """
     st.header("Add Human-Centred Insight")
 
     role = (st.session_state.role or "").lower()
     if role == "nurse" and st.session_state.assigned_patients:
-        patient_id = st.selectbox(
-            "Patient",
-            st.session_state.assigned_patients,
-            key="ins_patient_select",
-        )
+        patient_id = st.selectbox("Patient", st.session_state.assigned_patients)
     else:
-        patient_id = st.text_input("Patient ID", key="ins_patient_input")
+        patient_id = st.text_input("Patient ID")
 
-    note = st.text_area("Note", key="ins_note")
+    note = st.text_area("Note")
+
+    # Fetch tags from API
     tags_resp = api_get("/tags")
     tags = []
     if tags_resp and tags_resp.status_code == 200:
@@ -327,9 +469,9 @@ def insight_form():
     elif tags_resp is not None:
         st.error(get_error_message(tags_resp))
 
-    chosen_tags = st.multiselect("Tags", tags, key="ins_tags")
+    chosen_tags = st.multiselect("Tags", tags)
 
-    if st.button("Save Insight", key="ins_submit"):
+    if st.button("Save Insight"):
         if not patient_id:
             st.error("Patient ID is required")
             return
@@ -344,12 +486,17 @@ def insight_form():
             st.error(get_error_message(resp))
 
 
-st.sidebar.header("Login")
-username = st.sidebar.text_input("Username", key="login_username")
-password = st.sidebar.text_input("Password", type="password", key="login_password")
-role_selection = st.sidebar.selectbox("Role (optional for verification)", ["", "admin", "doctor", "nurse"], key="login_role")
+# -------------------------------
+# Authentication Sidebar
+# -------------------------------
 
-if st.sidebar.button("Login", key="login_button"):
+st.sidebar.header("Login")
+username = st.sidebar.text_input("Username")
+password = st.sidebar.text_input("Password", type="password")
+role_selection = st.sidebar.selectbox("Role (optional for verification)", ["", "admin", "doctor", "nurse"])
+
+# Login Action
+if st.sidebar.button("Login"):
     if not username or not password:
         st.sidebar.error("Enter username and password")
     else:
@@ -366,13 +513,15 @@ if st.sidebar.button("Login", key="login_button"):
         elif resp is not None:
             st.sidebar.error(get_error_message(resp, "Login failed"))
 
+# Logout Action
 if st.session_state.token:
-    if st.sidebar.button("Logout", key="logout_button"):
+    if st.sidebar.button("Logout"):
         logout()
         st.sidebar.success("Logged out")
 
     st.write(f"Logged in role: {st.session_state.role}")
 
+    # Role-based Dashboard Display
     if st.session_state.role and st.session_state.role.lower() == "admin":
         admin_dashboard()
 

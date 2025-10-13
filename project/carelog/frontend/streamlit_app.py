@@ -363,8 +363,30 @@ def admin_dashboard():
 
     st.subheader("👩‍⚕️ Patients")
     if patients:
-        st.dataframe(patients)
-
+        for patient in patients:
+            with st.expander(f"{patient['patient_id']} - {patient['name']}"):
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
+                with col2:
+                    st.write(f"**Status:** {'Active' if patient['active'] else 'Inactive'}")
+                with col3:
+                    st.write(f"**Observations:**")
+                    observations = patient.get('all_observations', ['None'])
+                    if observations and observations != ["None"]:
+                        for i, obs in enumerate(observations, 1):
+                            # Number observations with newest as Observation 1
+                            obs_number = len(observations) - i + 1
+                            # Split by newline and join with <br> for HTML line breaks
+                            obs_lines = obs.split('\n')
+                            formatted_obs = '<br>'.join(obs_lines)
+                            # Use st.markdown with info box styling
+                            st.markdown(
+                                f'<div style="background-color: #e6f3ff; border-left: 5px solid #2196F3; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Observation {obs_number}<br>{formatted_obs}</div>',
+                                unsafe_allow_html=True
+                            )
+                    else:
+                        st.warning("No observations yet")
 
 # -------------------------------
 # Observation Form (Doctor/Nurse)
@@ -489,7 +511,65 @@ def insight_form():
         elif resp is not None:
             st.error(get_error_message(resp))
 
+def view_patient_records():
+    """
+    Display patient records for doctors and nurses.
 
+    Features:
+        - Doctors: Shows all patients with their details (ID, name, DOB, status, observations).
+        - Nurses: Shows only assigned patients based on st.session_state.assigned_patients.
+        - Observations are displayed in styled bubbles, numbered with newest as highest.
+    """
+    st.header("View Patient Records")
+
+    # Fetch all patients from the backend
+    patients: List[Dict[str, Any]] = []
+    patients_resp = api_get("/admin/patients")
+
+    if patients_resp and patients_resp.status_code == 200:
+        data = parse_json(patients_resp) or []
+        if isinstance(data, list):
+            patients = data
+    else:
+        st.error(get_error_message(patients_resp, "Unable to load patients."))
+        return
+
+    # Filter patients for nurses
+    role = (st.session_state.role or "").lower()
+    if role == "nurse":
+        patients = [
+            p for p in patients if p["patient_id"] in st.session_state.assigned_patients
+        ]
+
+    if patients:
+        for patient in patients:
+            with st.expander(f"{patient['patient_id']} - {patient['name']}"):
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    st.write(f"**ID:** {patient['patient_id']}")
+                    st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
+                with col2:
+                    st.write(f"**Name:** {patient['name']}")
+                    st.write(f"**Status:** {'Active' if patient['active'] else 'Inactive'}")
+                with col3:
+                    st.write(f"**Observations:**")
+                    observations = patient.get('all_observations', ['None'])
+                    if observations and observations != ["None"]:
+                        for i, obs in enumerate(observations, 1):
+                            # Number observations with newest as highest number
+                            obs_number = len(observations) - i + 1
+                            # Split by newline and join with <br> for HTML line breaks
+                            obs_lines = obs.split('\n')
+                            formatted_obs = '<br>'.join(obs_lines)
+                            # Use st.markdown with info box styling
+                            st.markdown(
+                                f'<div style="background-color: #e6f3ff; border-left: 5px solid #2196F3; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Observation {obs_number}<br>{formatted_obs}</div>',
+                                unsafe_allow_html=True
+                            )
+                    else:
+                        st.warning("No observations yet")
+    else:
+        st.info("No patients to display.")
 # -------------------------------
 # Authentication Sidebar
 # -------------------------------
@@ -538,5 +618,7 @@ if st.session_state.token:
         observation_form()
         st.markdown("---")
         insight_form()
+        st.markdown("---")
+        view_patient_records()
 else:
     st.info("Login from the sidebar to use the app. Default seeded admin: username=admin password=Admin123")

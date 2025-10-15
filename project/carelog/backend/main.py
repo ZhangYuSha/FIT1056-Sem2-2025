@@ -219,13 +219,13 @@ class ObsIn(BaseModel):
     Attributes:
     -----------
     patient_id : str
-        Patient’s external ID.
+        Patient's external ID information.
     mood : MoodOption
         Patient's current mood.
     eating_habits : EatingOption
         Eating behavior assessment.
     pain_level : Optional[int]
-        Pain score (1–10 scale).
+        Pain score (1-10 scale), scaling, could skip.
     diagnosis : Optional[str]
         Short description of any observed diagnosis.
     vitals : str
@@ -238,9 +238,11 @@ class ObsIn(BaseModel):
     diagnosis: Optional[str]
     vitals: str = Field(min_length=1)
 
+require_doctor_or_nurse = require_role("doctor", "nurse")
+
 
 @app.post("/observations")
-def add_observation(payload: ObsIn, current_user: models.User = Depends(require_role("doctor", "nurse"))):
+def add_observation(payload: ObsIn, current_user: models.User = Depends(require_doctor_or_nurse)):
     """
     Add a new clinical observation for a patient.
 

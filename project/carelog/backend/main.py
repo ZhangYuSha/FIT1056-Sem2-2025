@@ -258,6 +258,9 @@ def add_observation(payload: ObsIn, current_user: models.User = Depends(require_
     if not p:
         raise HTTPException(status_code=404, detail="Patient not found")
 
+    if not p.active:
+        raise HTTPException(status_code=400, detail="Cannot log observations for inactive patients")
+    
     if current_user.role == "nurse" and not crud.is_user_assigned_to_patient(current_user.id, p.id):
         raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
 

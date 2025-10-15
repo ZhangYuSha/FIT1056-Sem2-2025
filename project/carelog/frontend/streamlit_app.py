@@ -363,30 +363,79 @@ def admin_dashboard():
 
     st.subheader("👩‍⚕️ Patients")
     if patients:
-        for patient in patients:
-            with st.expander(f"{patient['patient_id']} - {patient['name']}"):
-                col1, col2, col3 = st.columns(3)
-                with col1:
-                    st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
-                with col2:
-                    st.write(f"**Status:** {'Active' if patient['active'] else 'Inactive'}")
-                with col3:
-                    st.write(f"**Observations:**")
-                    observations = patient.get('all_observations', ['None'])
-                    if observations and observations != ["None"]:
-                        for i, obs in enumerate(observations, 1):
-                            # Number observations with newest as Observation 1
-                            obs_number = len(observations) - i + 1
-                            # Split by newline and join with <br> for HTML line breaks
-                            obs_lines = obs.split('\n')
-                            formatted_obs = '<br>'.join(obs_lines)
-                            # Use st.markdown with info box styling
-                            st.markdown(
-                                f'<div style="background-color: #e6f3ff; border-left: 5px solid #2196F3; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Observation {obs_number}<br>{formatted_obs}</div>',
-                                unsafe_allow_html=True
-                            )
-                    else:
-                        st.warning("No observations yet")
+        
+        active_patients = [p for p in patients if p.get("active", True)]
+        inactive_patients = [p for p in patients if not p.get("active", True)]
+
+        st.subheader(f"👩‍⚕️ Total Patients ({len(patients)})")
+        total_display = []
+        for p in patients:
+            total_display.append({
+                "Patient ID": p["patient_id"],
+                "Name": p["name"],
+                "DOB": p["date_of_birth"] or "N/A",
+                "Status": "Active" if p["active"] else "Inactive",
+                "Observations": len(p.get("all_observations", [])) if p.get("all_observations") != ["None"] else 0
+            })
+        st.dataframe(total_display)
+
+        st.subheader(f"Active Patients ({len(active_patients)})")
+        if active_patients:
+            for patient in active_patients:
+                with st.expander(f"{patient['patient_id']} -{patient['name']}"):
+                    col1, col2, col3 = st.columns(3)
+                    with col1:
+                        st.write(f"DOB:** {patient['date_of_birth'] or 'N/A'}")
+                    with col2:
+                        st.write(f"**Status:** {'Active' if patient['active'] else 'Inactive'}")
+                    with col3:
+                        st.write(f"**Observations:**")
+                        observations = patient.get('all_observations', ['None'])
+                        if observations and observations != ["None"]:
+                            for i, obs in enumerate(observations, 1):
+                                obs_number = len(observations) - i + 1
+                                obs_lines = obs.split('\n')
+                                formatted_obs = '<br>'.join(obs_lines)
+                                st.markdown(
+                                    f'<div style="background-color: #e6f3ff; border-left: 5px solid #2196F3; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Observation {obs_number}<br>{formatted_obs}</div>',
+                                    unsafe_allow_html=True
+                                )
+                        else:
+                            st.warning("No observations yet")
+        else:
+            st.info("No active patients.")
+
+        st.subheader(f"Inactive Patients ({len(inactive_patients)})")
+        if inactive_patients:
+            for patient in inactive_patients:
+                with st.expander(f"{patient['patient_id']} - {patient['name']}"):
+                    col1, col2, col3 = st.columns(3)
+                    with col1:
+                        st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
+                    with col2:
+                        st.write(f"**Status:** {'Active' if patient['active'] else 'Inactive'}")
+                    with col3:
+                        st.write(f"**Observations:**")
+                        observations = patient.get('all_observations', ['None'])
+                        if observations and observations != ["None"]:
+                            for i, obs in enumerate(observations, 1):
+                                # Number observations with newest as Observation 1
+                                obs_number = len(observations) - i + 1
+                                # Split by newline and join with <br> for HTML line breaks
+                                obs_lines = obs.split('\n')
+                                formatted_obs = '<br>'.join(obs_lines)
+                                # Use st.markdown with info box styling
+                                st.markdown(
+                                    f'<div style="background-color: #e6f3ff; border-left: 5px solid #2196F3; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Observation {obs_number}<br>{formatted_obs}</div>',
+                                    unsafe_allow_html=True
+                                )
+                        else:
+                            st.warning("No observations yet")
+        else:
+            st.info("No inactive patients.")
+    else:
+        st.subheader("👩‍⚕️ Patients")
+        st.info("No patients in the system yet.")
 
 # -------------------------------
 # Observation Form (Doctor/Nurse)

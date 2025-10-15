@@ -591,7 +591,8 @@ def view_patient_records():
         ]
 
     if patients:
-        for patient in patients:
+        active_patients = [p for p in patients if p.get("active", True)]
+        for patient in active_patients:
             with st.expander(f"{patient['patient_id']} - {patient['name']}"):
                 col1, col2, col3 = st.columns(3)
                 with col1:

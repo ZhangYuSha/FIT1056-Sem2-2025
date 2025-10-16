@@ -52,3 +52,10 @@ def test_invalid():
         "password": "asd"
     })
     assert response.status_code == 401
+
+def test_invalid_1():
+    response = client.post("/auth/login", json={
+        "username": "us",
+        "password": "asdasasadsasd"
+    })
+    assert response.status_code == 401

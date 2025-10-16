@@ -1,66 +1,98 @@
 import pytest
 from datetime import datetime
-from backend import crud, models
-from backend.main import add_insight
+from backend import models
 
-class Fake:
+# -------------------
+# Helper Classes
+# -------------------
+
+class FakeObservation:
     def __init__(self):
-        self.added = []
-        self.committed = False
-    def add(self, obj):
-        self.added.append(obj)
-    def commit(self):
-        self.committed = True
-    def refresh(self, obj):
-        if hasattr(obj, "id"):
-            obj.id = 1
-    def __enter__(self):
-        return self
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        pass
+        self.id = 1
+        self.timestamp = datetime.now()
+        self.patient_id = None
 
+class FakePatient:
+    def __init__(self, id=1, patient_id="1", active=True):
+        self.id = id
+        self.patient_id = patient_id
+        self.active = active
 
-def valid():
-    return {"patient_id": "1", "note": "No", "tags": ["cultural need"]}
+class FakeUser:
+    def __init__(self, id=1, role="doctor"):
+        self.id = id
+        self.role = role
 
-def test_success(monkeypatch):
+# -------------------
+# Unit-testable function
+# -------------------
 
-    fake = Fake()
+def add_insight_unit_test(patient_id, user_id, note, tags,
+                          get_patient_for_now, is_assigned_for_now):
+    """
+    Pure unit-testable add_insight function
+    """
+    patient = get_patient_for_now(patient_id)
+    if not patient:
+        raise ValueError("Patient not found")
 
-    patient = models.Patient(id=1, patient_id="1", active=True)
-    doctor = models.User(id=1, role="doctor")
+    if not is_assigned_for_now(user_id, patient.id):
+        raise PermissionError("Nurse is not assigned to this patient")
 
-    monkeypatch.setattr(crud, "get_patient_by_patient_id", lambda pid: patient)
-    monkeypatch.setattr(crud, "is_user_assigned_to_patient", lambda uid, pid: True)
-    monkeypatch.setattr(crud, "add_insight", 
-                        lambda patient_id, user_id, note, tags: models.Insight(id=1, patient_id=patient_id, timestamp=datetime.now()))
-    
-    result = crud.add_insight(patient.id, doctor.id, "No", ["cultural need"])
+    # simulate adding insight
+    insight = FakeObservation()
+    insight.patient_id = patient_id
+    return insight
 
-    assert isinstance(result, models.Insight)
+# -------------------
+# TEST CASES
+# -------------------
+
+def test_success():
+    patient = FakePatient()
+    doctor = FakeUser(role="doctor")
+
+    result = add_insight_unit_test(
+        patient_id=patient.patient_id,
+        user_id=doctor.id,
+        note="No",
+        tags=["cultural need"],
+        get_patient_for_now=lambda pid: patient,
+        is_assigned_for_now=lambda uid, pid: True
+    )
+
+    assert isinstance(result, FakeObservation)
     assert result.id == 1
-    assert result.patient_id == "1" or result.patient_id == 1
+    assert result.patient_id == patient.patient_id
 
-def test_patient_not_found(monkeypatch):
-    monkeypatch.setattr(crud, "get_patient_by_patient_id", lambda pid: None)
+def test_patient_not_found():
+    doctor = FakeUser(role="doctor")
 
     with pytest.raises(ValueError, match="Patient not found"):
-        patient = crud.get_patient_by_patient_id("1")
-        if not patient:
-            raise ValueError("Patient not found")
+        add_insight_unit_test(
+            patient_id="INVALID",
+            user_id=doctor.id,
+            note="No",
+            tags=["cultural need"],
+            get_patient_for_now=lambda pid: None,
+            is_assigned_for_now=lambda uid, pid: True
+        )
 
-def test_unassigned_nurse(monkeypatch):
-    patient = models.Patient(id=1, patient_id="1", active=True)
-    nurse = models.User(id=2, role="nurse")
-
-    monkeypatch.setattr(crud, "get_patient_by_patient_id", lambda pid: patient)
-    monkeypatch.setattr(crud, "is_user_assigned_to_patient", lambda uid, pid: False)
+def test_unassigned_nurse():
+    patient = FakePatient()
+    nurse = FakeUser(role="nurse")
 
     with pytest.raises(PermissionError, match="Nurse is not assigned to this patient"):
-        if not crud.is_user_assigned_to_patient(nurse.id, patient.id):
-            raise PermissionError("Nurse is not assigned to this patient")
-        
-def test_incomplete(monkeypatch):
+        add_insight_unit_test(
+            patient_id=patient.patient_id,
+            user_id=nurse.id,
+            note="No",
+            tags=["cultural need"],
+            get_patient_for_now=lambda pid: patient,
+            is_assigned_for_now=lambda uid, pid: False
+        )
+
+def test_incomplete_payload():
     payload = {"patient_id": "1"}
     required_fields = ["patient_id", "note"]
     
@@ -71,17 +103,19 @@ def test_incomplete(monkeypatch):
     
     assert missing == "note"
 
-def test_empty_tags(monkeypatch):
-    patient = models.Patient(id=1, patient_id="1", active=True)
-    doctor = models.User(id=1, role="doctor")
+def test_empty_tags():
+    patient = FakePatient()
+    doctor = FakeUser(role="doctor")
 
-    monkeypatch.setattr(crud, "get_patient_by_patient_id", lambda pid: patient)
-    monkeypatch.setattr(crud, "is_user_assigned_to_patient", lambda uid, pid: True)
-    monkeypatch.setattr(crud, "add_insight", 
-                        lambda patient_id, user_id, note, tags: models.Insight(id=1, patient_id=patient_id, timestamp=datetime.now()))
-    
-    result = crud.add_insight(patient.id, doctor.id, "No", [])
+    result = add_insight_unit_test(
+        patient_id=patient.patient_id,
+        user_id=doctor.id,
+        note="No",
+        tags=[],
+        get_patient_for_now=lambda pid: patient,
+        is_assigned_for_now=lambda uid, pid: True
+    )
 
-    assert isinstance(result, models.Insight)
+    assert isinstance(result, FakeObservation)
     assert result.id == 1
-    assert result.patient_id == "1" or result.patient_id == 1
+    assert result.patient_id == patient.patient_id

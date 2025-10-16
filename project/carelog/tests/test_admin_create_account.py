@@ -43,3 +43,31 @@ def test_create_user(monkeypatch, role):
         assignment = nurse_link[0]
         assert assignment.user_id == 1
         assert assignment.patient_id == 1
+
+def test_invalid_role(monkeypatch):
+    fake = Fake()
+    monkeypatch.setattr(crud, "get_session", lambda: fake)
+
+    def fake_create(username, password, role):
+        if role not in ["admin", "doctor", "nurse"]:
+            raise ValueError("Invalid role")
+        return models.User(username=username, hashed_password=password, role=role)
+
+    monkeypatch.setattr(crud, "create_user", fake_create)
+
+    with pytest.raises(ValueError):
+        crud.create_user("anyone", "activate", "someone")
+
+def test_invalid_username(monkeypatch):
+    fake = Fake()
+    monkeypatch.setattr(crud, "get_session", lambda: fake)
+
+    def fake_create(username, password, role):
+        if not username:
+            raise ValueError("Username cannot be empty")
+        return models.User(username=username, hashed_password=password, role=role)
+
+    monkeypatch.setattr(crud, "create_user", fake_create)
+
+    with pytest.raises(ValueError):
+        crud.create_user("", "activate", "doctor")

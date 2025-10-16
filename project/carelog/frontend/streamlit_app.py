@@ -385,7 +385,7 @@ def admin_dashboard():
                 with st.expander(f"{patient['patient_id']} -{patient['name']}"):
                     col1, col2, col3 = st.columns(3)
                     with col1:
-                        st.write(f"DOB:** {patient['date_of_birth'] or 'N/A'}")
+                        st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
                     with col2:
                         st.write(f"**Status:** {'Active' if patient['active'] else 'Inactive'}")
                     with col3:

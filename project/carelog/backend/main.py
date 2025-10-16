@@ -141,9 +141,10 @@ class PatientIn(BaseModel):
     name: str
     date_of_birth: Optional[str] = None
 
+require_role_admin = require_role("admin")
 
 @app.post("/patients")
-def create_patient(payload: PatientIn, current_user: models.User = Depends(require_role("admin"))):
+def create_patient(payload: PatientIn, current_user: models.User = Depends(require_role_admin)):
     """
     Create a new patient record (Admin only).
 

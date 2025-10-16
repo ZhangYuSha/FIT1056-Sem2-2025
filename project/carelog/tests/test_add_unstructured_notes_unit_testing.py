@@ -2,10 +2,6 @@ import pytest
 from datetime import datetime
 from backend import models
 
-# -------------------
-# Helper Classes
-# -------------------
-
 class FakeObservation:
     def __init__(self):
         self.id = 1
@@ -23,10 +19,6 @@ class FakeUser:
         self.id = id
         self.role = role
 
-# -------------------
-# Unit-testable function
-# -------------------
-
 def add_insight_unit_test(patient_id, user_id, note, tags,
                           get_patient_for_now, is_assigned_for_now):
     """
@@ -39,16 +31,11 @@ def add_insight_unit_test(patient_id, user_id, note, tags,
     if not is_assigned_for_now(user_id, patient.id):
         raise PermissionError("Nurse is not assigned to this patient")
 
-    # simulate adding insight
     insight = FakeObservation()
     insight.patient_id = patient_id
     return insight
 
-# -------------------
-# TEST CASES
-# -------------------
-
-def test_success():
+def test_success(): #If everything went smoothly
     patient = FakePatient()
     doctor = FakeUser(role="doctor")
 
@@ -65,7 +52,7 @@ def test_success():
     assert result.id == 1
     assert result.patient_id == patient.patient_id
 
-def test_patient_not_found():
+def test_patient_not_found(): #If the patient hasn't been registered yet.
     doctor = FakeUser(role="doctor")
 
     with pytest.raises(ValueError, match="Patient not found"):
@@ -78,7 +65,7 @@ def test_patient_not_found():
             is_assigned_for_now=lambda uid, pid: True
         )
 
-def test_unassigned_nurse():
+def test_unassigned_nurse(): ##If unassigned nurse wants to handle the patient
     patient = FakePatient()
     nurse = FakeUser(role="nurse")
 
@@ -92,7 +79,7 @@ def test_unassigned_nurse():
             is_assigned_for_now=lambda uid, pid: False
         )
 
-def test_incomplete_payload():
+def test_incomplete_payload(): #If input is not complete, this is what the system do
     payload = {"patient_id": "1"}
     required_fields = ["patient_id", "note"]
     
@@ -103,7 +90,7 @@ def test_incomplete_payload():
     
     assert missing == "note"
 
-def test_empty_tags():
+def test_empty_tags(): #When getting empty tags, this is what the system do
     patient = FakePatient()
     doctor = FakeUser(role="doctor")
 

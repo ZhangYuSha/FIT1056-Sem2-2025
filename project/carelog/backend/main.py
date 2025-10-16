@@ -301,10 +301,9 @@ class InsightIn(BaseModel):
     patient_id: str
     note: str
     tags: Optional[List[str]] = []
-
-
+    
 @app.post("/insights")
-def add_insight(payload: InsightIn, current_user: models.User = Depends(require_role("doctor", "nurse"))):
+def add_insight(payload: InsightIn, current_user: models.User = Depends(require_doctor_or_nurse)):
     """
     Add a free-form insight/note about a patient (doctor or nurse only).
 

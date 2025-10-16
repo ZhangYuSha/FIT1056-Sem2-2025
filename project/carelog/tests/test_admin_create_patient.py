@@ -41,3 +41,43 @@ def test_create_patient_success(monkeypatch):
     assert data["name"] == "Hello"
     
     app.dependency_overrides = {}
+
+def test_create_patient_not_fulfilled(monkeypatch):
+    monkeypatch.setattr(crud, "create_patient", fake_create_patient_data)
+
+    app.dependency_overrides[require_role_admin] = override_admin_user
+
+    data = {
+        "name": "Hello"
+    }
+
+    response = client.post("/patients", json=data)
+    print(response.json())
+
+    assert response.status_code == 422
+    data = response.json()
+    assert "detail" in data
+    
+    app.dependency_overrides = {}
+
+def test_create_patient_wrong_data_type(monkeypatch):
+    monkeypatch.setattr(crud, "create_patient", fake_create_patient_data)
+
+    app.dependency_overrides[require_role_admin] = override_admin_user
+
+    wrong = {
+        "patient_id": "1",
+        "name": 1,
+        "date_of_birth": "2017-01-01"
+
+    }
+
+    response = client.post("/patients", json=wrong)
+    print(response.json())
+
+    assert response.status_code == 422
+    data = response.json()
+    assert "detail" in data
+
+    app.dependency_overrides = {}
+

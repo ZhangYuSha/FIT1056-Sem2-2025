@@ -23,7 +23,7 @@ All timestamps are stored in **UTC** for consistency across systems.
 
 from datetime import datetime
 from typing import Optional, List
-from sqlmodel import Relationship, SQLModel, Field
+from sqlmodel import Relationship, SQLModel, Field, UniqueConstraint
 
 # -----------------------------------------------------------------------------
 # Link Model: User ↔ Patient (Many-to-Many)
@@ -162,11 +162,11 @@ class ClinicalObservation(SQLModel, table=True):
     author_id : int
         ID of the user who created the observation.
     mood : str
-        Patient’s current mood (e.g., Alert, Calm).
+        Patient's current mood (e.g., Alert, Calm).
     eating_habits : str
         Eating pattern (e.g., Normal, Reduced).
     pain_level : int
-        Pain level on a 1–10 scale.
+        Pain level on a 1-10 scale.
     diagnosis : str
         Preliminary or observed diagnosis.
     vitals : str
@@ -241,6 +241,10 @@ class Insight(SQLModel, table=True):
     note: str
     tags: Optional[str] = None  # Comma-separated tags (e.g., "dietary restriction,emotional support")
     timestamp: datetime = Field(default_factory=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("patient_id", "author_id", "note", name="uq_insight_note"),
+    )
 
 
 # -----------------------------------------------------------------------------

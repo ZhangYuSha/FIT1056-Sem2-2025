@@ -493,7 +493,23 @@ def observation_form():
         if not vitals.strip():
             st.error("Vitals cannot be empty")
             return
-
+        
+        # --- ✅ Duplicate check before POST ---
+        existing_resp = api_get(f"/admin/patients/{patient_id}/records")
+        if existing_resp and existing_resp.status_code == 200:
+            existing_data = parse_json(existing_resp) or {}
+            observations = existing_data.get("observations", [])
+            for obs in observations:
+                if (
+                    obs.get("mood") == mood and
+                    obs.get("eating_habits") == eating and
+                    obs.get("diagnosis", "").strip().lower() == diagnosis.strip().lower() and
+                    obs.get("vitals", "").strip().lower() == vitals.strip().lower()
+                ):
+                    st.warning("Duplicate observation detected. Entry not saved.")
+                    return
+        # ------------------------------------
+        
         payload = {
             "patient_id": patient_id,
             "mood": mood,
@@ -504,7 +520,7 @@ def observation_form():
         }
         resp = api_post("/observations", payload)
         if resp and resp.status_code == 200:
-            st.success("Observation saved")
+            st.success("Observation saved successfully")
         elif resp is not None:
             st.error(get_error_message(resp))
 
@@ -553,10 +569,22 @@ def insight_form():
         if not note.strip():
             st.error("Note cannot be empty")
             return
+        
+        # --- ✅ Duplicate check before POST ---
+        existing_resp = api_get(f"/admin/patients/{patient_id}/records")
+        if existing_resp and existing_resp.status_code == 200:
+            existing_data = parse_json(existing_resp) or {}
+            insights = existing_data.get("insights", [])
+            for entry in insights:
+                if entry.get("note", "").strip().lower() == note.strip().lower():
+                    st.warning("Duplicate insight detected. Entry not saved.")
+                    return        
+        # ------------------------------------
+             
         payload = {"patient_id": patient_id, "note": note, "tags": chosen_tags}
         resp = api_post("/insights", payload)
         if resp and resp.status_code == 200:
-            st.success("Insight saved")
+            st.success("Insight saved successfully")
         elif resp is not None:
             st.error(get_error_message(resp))
 

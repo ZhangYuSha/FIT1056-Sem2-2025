@@ -103,11 +103,11 @@ def api_request(
             timeout=10.0,
         )
     except httpx.RequestError as exc:
-        st.error(f"API request failed: {exc}")
+        st.error(f"❌ API request failed: {exc}")
         return None
 
     if response.status_code == 401:
-        st.warning("Session expired. Please log in again.")
+        st.warning("⚠️ Session expired. Please log in again.")
         logout()
         return None
 
@@ -247,7 +247,7 @@ def admin_dashboard():
             patients = data
             patient_lookup = {p["patient_id"]: p for p in patients}
     else:
-        st.error(get_error_message(patients_resp, "Unable to load patients."))
+        st.error(get_error_message(patients_resp, "❌ Unable to load patients."))
 
     patient_choices = list(patient_lookup.keys())
 
@@ -266,7 +266,7 @@ def admin_dashboard():
 
         if submitted:
             if not username or not password:
-                st.error("Username and password are required")
+                st.error("Username and password are required.")
             else:
                 payload = {
                     "username": username,
@@ -292,7 +292,7 @@ def admin_dashboard():
 
         if submitted:
             if not pid or not pname:
-                st.error("Patient ID and name are required")
+                st.error("Patient ID and name are required.")
             else:
                 payload = {"patient_id": pid, "name": pname, "date_of_birth": str(dob)}
                 resp = api_post("/admin/patients", payload)
@@ -361,13 +361,13 @@ def admin_dashboard():
     elif users_resp is not None:
         st.error(get_error_message(users_resp))
 
-    st.subheader("👩‍⚕️ Patients")
+    st.subheader("👥 Patients Information")
     if patients:
         
         active_patients = [p for p in patients if p.get("active", True)]
         inactive_patients = [p for p in patients if not p.get("active", True)]
 
-        st.subheader(f"👩‍⚕️ Total Patients ({len(patients)})")
+        st.markdown(f"**Total Patients ({len(patients)}):**")
         total_display = []
         for p in patients:
             total_display.append({
@@ -379,11 +379,11 @@ def admin_dashboard():
             })
         st.dataframe(total_display)
 
-        st.subheader(f"Active Patients ({len(active_patients)})")
+        st.markdown(f"**Active Patients ({len(active_patients)}):**")
         if active_patients:
             for patient in active_patients:
                 with st.expander(f"{patient['patient_id']} -{patient['name']}"):
-                    col1, col2, col3 = st.columns(3)
+                    col1, col2, col3, col4 = st.columns(4)
                     with col1:
                         st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
                     with col2:
@@ -401,15 +401,31 @@ def admin_dashboard():
                                     unsafe_allow_html=True
                                 )
                         else:
-                            st.warning("No observations yet")
+                            st.info("No observations yet.")
+                    with col4:
+                        st.write("**Insights:**")
+                        insights = patient.get("insights", [])
+                        if insights:
+                            for i, insight in enumerate(insights, 1):
+                                insight_number = len(insights) - i + 1
+                                insight_lines = insight.get("note", "").split('\n')
+                                formatted_insight = '<br>'.join(insight_lines)
+                                tags = insight.get("tags", [])
+                                tags_str = ", ".join(tags) if tags else "No tags"
+                                st.markdown(
+                                    f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br><em>Tags: {tags_str}</em></div>',
+                                    unsafe_allow_html=True
+                                )
+                        else:
+                            st.info("No insights yet.")
         else:
             st.info("No active patients.")
 
-        st.subheader(f"Inactive Patients ({len(inactive_patients)})")
+        st.markdown(f"**Inactive Patients ({len(inactive_patients)}):**")
         if inactive_patients:
             for patient in inactive_patients:
                 with st.expander(f"{patient['patient_id']} - {patient['name']}"):
-                    col1, col2, col3 = st.columns(3)
+                    col1, col2, col3, col4 = st.columns(4)
                     with col1:
                         st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
                     with col2:
@@ -430,11 +446,27 @@ def admin_dashboard():
                                     unsafe_allow_html=True
                                 )
                         else:
-                            st.warning("No observations yet")
+                            st.info("No observations yet.")
+                    with col4:
+                        st.write("**Insights:**")
+                        insights = patient.get("insights", [])
+                        if insights:
+                            for i, insight in enumerate(insights, 1):
+                                insight_number = len(insights) - i + 1
+                                insight_lines = insight.get("note", "").split('\n')
+                                formatted_insight = '<br>'.join(insight_lines)
+                                tags = insight.get("tags", [])
+                                tags_str = ", ".join(tags) if tags else "No tags"
+                                st.markdown(
+                                    f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br><em>Tags: {tags_str}</em></div>',
+                                    unsafe_allow_html=True
+                                )
+                            
+                        else:
+                            st.info("No insights yet.")
         else:
             st.info("No inactive patients.")
     else:
-        st.subheader("👩‍⚕️ Patients")
         st.info("No patients in the system yet.")
 
 # -------------------------------
@@ -455,7 +487,7 @@ def observation_form():
     eating_options = options.get("eating_habits", [])
     pain_range = options.get("pain_scale", list(range(1, 11)))
 
-    st.header("Log Clinical Observation")
+    st.header("🌡️ Log Clinical Observation")
 
     role = (st.session_state.role or "").lower()
     patient_id: Optional[str] = None
@@ -485,13 +517,13 @@ def observation_form():
 
     if st.button("Save Observation"):
         if not patient_id:
-            st.error("Patient ID is required")
+            st.error("Patient ID is required.")
             return
         if not mood or not eating:
-            st.error("Mood and eating habits must be selected")
+            st.error("Mood and eating habits must be selected.")
             return
         if not vitals.strip():
-            st.error("Vitals cannot be empty")
+            st.error("Vitals cannot be empty.")
             return
         
         # --- ✅ Duplicate check before POST ---
@@ -506,7 +538,7 @@ def observation_form():
                     obs.get("diagnosis", "").strip().lower() == diagnosis.strip().lower() and
                     obs.get("vitals", "").strip().lower() == vitals.strip().lower()
                 ):
-                    st.warning("Duplicate observation detected. Entry not saved.")
+                    st.warning("⚠️ Duplicate observation detected. Entry not saved.")
                     return
         # ------------------------------------
         
@@ -520,7 +552,7 @@ def observation_form():
         }
         resp = api_post("/observations", payload)
         if resp and resp.status_code == 200:
-            st.success("Observation saved successfully")
+            st.success("✅ Observation saved successfully")
         elif resp is not None:
             st.error(get_error_message(resp))
 
@@ -537,7 +569,7 @@ def insight_form():
         - Add free-text notes
         - Tag with predefined categories from API
     """
-    st.header("Add Human-Centred Insight")
+    st.header("❤️‍🩹 Add Human-Centred Insight")
 
     role = (st.session_state.role or "").lower()
     if role == "nurse" and st.session_state.assigned_patients:
@@ -558,33 +590,47 @@ def insight_form():
     elif tags_resp is not None:
         st.error(get_error_message(tags_resp))
 
-    # ✅ Add key to multiselect too
+    # Add key to multiselect too
     chosen_tags = st.multiselect("Tags", tags, key="insight_tags")
 
     # ✅ Add key to the button
     if st.button("Save Insight", key="save_insight_btn"):
         if not patient_id:
-            st.error("Patient ID is required")
+            st.error("Patient ID is required.")
             return
         if not note.strip():
-            st.error("Note cannot be empty")
+            st.error("Note cannot be empty.")
             return
         
-        # --- ✅ Duplicate check before POST ---
+        # --- Duplicate check before POST (note + tags) ---
+        def _normalize_tags_list(raw):
+            if not raw:
+                return set()
+            if isinstance(raw, (list, tuple)):
+                items = [str(t).strip().lower() for t in raw if str(t).strip()]
+            else:
+                items = [t.strip().lower() for t in str(raw).split(",") if t.strip()]
+            return set(items)
+
+        chosen_set = _normalize_tags_list(chosen_tags)
+
         existing_resp = api_get(f"/admin/patients/{patient_id}/records")
         if existing_resp and existing_resp.status_code == 200:
             existing_data = parse_json(existing_resp) or {}
             insights = existing_data.get("insights", [])
             for entry in insights:
                 if entry.get("note", "").strip().lower() == note.strip().lower():
-                    st.warning("Duplicate insight detected. Entry not saved.")
-                    return        
+                    entry_set = _normalize_tags_list(entry.get("tags"))
+                    # Only treat as duplicate when both note AND normalized tag-sets match
+                    if entry_set == chosen_set:
+                        st.warning("⚠️ Duplicate insight detected. Entry not saved.")
+                        return
         # ------------------------------------
              
         payload = {"patient_id": patient_id, "note": note, "tags": chosen_tags}
         resp = api_post("/insights", payload)
         if resp and resp.status_code == 200:
-            st.success("Insight saved successfully")
+            st.success("✅ Insight saved successfully.")
         elif resp is not None:
             st.error(get_error_message(resp))
 
@@ -595,9 +641,9 @@ def view_patient_records():
     Features:
         - Doctors: Shows all patients with their details (ID, name, DOB, status, observations).
         - Nurses: Shows only assigned patients based on st.session_state.assigned_patients.
-        - Observations are displayed in styled bubbles, numbered with newest as highest.
+        - Observations and insights are displayed in styled bubbles, with newest being shown first.
     """
-    st.header("View Patient Records")
+    st.header("🗂️ View Patient Records")
 
     # Fetch all patients from the backend
     patients: List[Dict[str, Any]] = []
@@ -608,7 +654,7 @@ def view_patient_records():
         if isinstance(data, list):
             patients = data
     else:
-        st.error(get_error_message(patients_resp, "Unable to load patients."))
+        st.error(get_error_message(patients_resp, "❌ Unable to load patients."))
         return
 
     # Filter patients for nurses
@@ -622,7 +668,7 @@ def view_patient_records():
         active_patients = [p for p in patients if p.get("active", True)]
         for patient in active_patients:
             with st.expander(f"{patient['patient_id']} - {patient['name']}"):
-                col1, col2, col3 = st.columns(3)
+                col1, col2, col3, col4 = st.columns(4)
                 with col1:
                     st.write(f"**ID:** {patient['patient_id']}")
                     st.write(f"**DOB:** {patient['date_of_birth'] or 'N/A'}")
@@ -631,6 +677,9 @@ def view_patient_records():
                     st.write(f"**Status:** {'Active' if patient['active'] else 'Inactive'}")
                 with col3:
                     st.write(f"**Observations:**")
+                    # -------------------------------
+                    # OBSERVATIONS
+                    # -------------------------------
                     observations = patient.get('all_observations', ['None'])
                     if observations and observations != ["None"]:
                         for i, obs in enumerate(observations, 1):
@@ -645,9 +694,29 @@ def view_patient_records():
                                 unsafe_allow_html=True
                             )
                     else:
-                        st.warning("No observations yet")
+                        st.info("No observations yet.")
+                    # -------------------------------
+                    # INSIGHTS
+                    # -------------------------------
+                with col4:
+                    st.write("**Insights:**")
+                    insights = patient.get("insights", [])
+                    if insights:
+                        for i, insight in enumerate(insights, 1):
+                            insight_number = len(insights) - i + 1
+                            insight_lines = insight.get("note", "").split('\n')
+                            formatted_insight = '<br>'.join(insight_lines)
+                            tags = insight.get("tags", [])
+                            tags_str = ", ".join(tags) if tags else "No tags"
+                            st.markdown(
+                                f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br><em>Tags: {tags_str}</em></div>',
+                                unsafe_allow_html=True
+                            )
+                    else:
+                        st.info("No insights yet.")
     else:
         st.info("No patients to display.")
+
 # -------------------------------
 # Authentication Sidebar
 # -------------------------------
@@ -660,7 +729,7 @@ role_selection = st.sidebar.selectbox("Role (optional for verification)", ["", "
 # Login Action
 if st.sidebar.button("Login"):
     if not username or not password:
-        st.sidebar.error("Enter username and password")
+        st.sidebar.error("Enter a username and password.")
     else:
         payload = {"username": username, "password": password, "role": role_selection or None}
         resp = api_post("/auth/login", payload)
@@ -671,15 +740,15 @@ if st.sidebar.button("Login"):
             st.session_state.user_id = data.get("user_id")
             refresh_assignments()
             ensure_observation_options(force=True)
-            st.sidebar.success(f"Logged in as {username} ({st.session_state.role})")
+            st.sidebar.success(f"Logged in as {username} ({st.session_state.role}).")
         elif resp is not None:
-            st.sidebar.error(get_error_message(resp, "Login failed"))
+            st.sidebar.error(get_error_message(resp, "❌ Login failed."))
 
 # Logout Action
 if st.session_state.token:
     if st.sidebar.button("Logout"):
         logout()
-        st.sidebar.success("Logged out")
+        st.sidebar.success("Logged out.")
 
     st.write(f"Logged in role: {st.session_state.role}")
 
@@ -691,7 +760,7 @@ if st.session_state.token:
         if st.session_state.assigned_patients:
             st.info(f"Assigned patients: {', '.join(st.session_state.assigned_patients)}")
         elif st.session_state.role.lower() == "nurse":
-            st.warning("No patients assigned yet. Contact an administrator.")
+            st.warning("⚠️ No patients assigned yet. Contact an administrator.")
 
         observation_form()
         st.markdown("---")

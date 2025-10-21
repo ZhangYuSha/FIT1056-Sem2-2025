@@ -129,7 +129,7 @@ def add_clinical_observation(patient_db_id: int, author_id: int, **kwargs) -> Cl
         add_clinical_observation(1, 3, observation_type="vital_sign", notes="Stable condition")
     """
     with get_session() as session:
-
+        
         # Duplicate-checking section
         normalized_diagnosis = (kwargs.get("diagnosis") or "").strip().lower()
         normalized_vitals = (kwargs.get("vitals") or "").strip().lower()

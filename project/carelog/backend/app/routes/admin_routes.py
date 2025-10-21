@@ -310,7 +310,8 @@ def list_patients(
     --------
     A list of patient summaries:
     - ID, patient_id, name, active status, and date of birth.
-    - All observation logging
+    - All observation logging.
+    - All insight logging.
     """
     
     patients = db.query(Patient).all()
@@ -325,6 +326,14 @@ def list_patients(
             .all()
         )
         
+        # Get all insights
+        all_insights = (
+            db.query(Insight)
+            .filter(Insight.patient_id == p.id)
+            .order_by(desc(Insight.timestamp))
+            .all()
+        )
+
         # All observation details
         obs_summaries = []
         for obs in all_obs:
@@ -337,14 +346,38 @@ def list_patients(
                 f"Timestamp: {obs.timestamp.strftime('%Y-%m-%d %H:%M')}"
             )
             obs_summaries.append(obs_summary)
+
+        # All insight details
+        insight_summaries = []
+        for ins in all_insights:
+            ins_summary = (
+                f"{ins.note}\n"
+                f"Tags: {ins.tags or 'None'}\n"
+                f"Timestamp: {ins.timestamp.strftime('%Y-%m-%d %H:%M')}"
+            )
+            insight_summaries.append(ins_summary)
         
+        # build structured insights for frontend
+        insight_structured = []
+        for ins in all_insights:
+            insight_structured.append({
+                "id": ins.id,
+                "author_id": ins.author_id,
+                "note": ins.note,
+                # tags stored as CSV in DB -> expose as list for frontend
+                "tags": (ins.tags or "").split(",") if ins.tags else [],
+                "timestamp": ins.timestamp.isoformat() if ins.timestamp else None,
+            })
+
         result.append({
             "id": p.id,
             "patient_id": p.patient_id,
             "name": p.name,
             "active": p.active,
             "date_of_birth": p.date_of_birth,
-            "all_observations": obs_summaries if obs_summaries else ["None"]
+            "all_observations": obs_summaries if obs_summaries else ["None"],
+            "all_insights": insight_summaries if insight_summaries else ["None"],
+            "insights": insight_structured,  # <- added for frontend.view_patient_records
         })
     
     return result
@@ -428,7 +461,7 @@ def set_patient_status(
 
 
 
-# ------- For preventing duplication of insights
+# ------- For preventing duplication of observations & insights -------
 
 
 # -----------------------------------------------------------------------------
@@ -436,7 +469,7 @@ def set_patient_status(
 # -----------------------------------------------------------------------------
 @router.post("/patients/{patient_id}/observations", status_code=201)
 def create_observation(
-    patient_id: int,
+    patient_id: str,
     payload: dict,
     db: Session = Depends(get_db),
     current_user = Depends(require_role("doctor", "nurse"))
@@ -487,20 +520,44 @@ def create_observation(
 # -----------------------------------------------------------------------------
 @router.post("/patients/{patient_id}/insights", status_code=201)
 def create_insight(
-    patient_id: int,
+    patient_id: str,
     payload: dict,
     db: Session = Depends(get_db),
     current_user = Depends(require_role("doctor", "nurse"))
 ):
     """
     Create a new human-centered insight (note) for a patient.
-    Prevents duplicate notes by the same author with identical content.
+    Only treat as duplicate when the note AND the stored canonical tags string are identical.
+    Different tags for the same note will NOT be considered duplicates.
     """
-    existing = db.query(Insight).filter_by(
-        patient_id=patient_id,
-        author_id=current_user.id,
-        note=payload.get("note")
-    ).first()
+    def _normalize_tags(raw):
+        # Accept either a list or a comma-separated string; return canonical string and a set (lowercased)
+        if raw is None:
+            return "", set()
+        if isinstance(raw, (list, tuple)):
+            items = [str(t).strip() for t in raw if str(t).strip()]
+        else:
+            items = [t.strip() for t in str(raw).split(",") if t.strip()]
+        # Normalize casing for comparison but keep original-case canonical string sorted for storage
+        unique = sorted({it for it in items}, key=lambda s: s.lower())
+        canonical = ",".join(unique)
+        canonical_set = {it.lower() for it in unique}
+        return canonical, canonical_set
+
+    note_text = payload.get("note")
+    canonical_tags, _ = _normalize_tags(payload.get("tags"))
+
+    # Only consider it a duplicate if note AND canonical tags string match an existing record
+    existing = (
+        db.query(Insight)
+        .filter(
+            Insight.patient_id == patient_id,
+            Insight.author_id == current_user.id,
+            Insight.note == note_text,
+            Insight.tags == (canonical_tags or None)  # handle empty string vs NULL consistently
+        )
+        .first()
+    )
 
     if existing:
         raise HTTPException(
@@ -508,11 +565,12 @@ def create_insight(
             detail="Duplicate insight detected for this patient."
         )
 
+    # Create new insight
     new_insight = Insight(
         patient_id=patient_id,
         author_id=current_user.id,
-        note=payload.get("note"),
-        tags=payload.get("tags"),
+        note=note_text,
+        tags=canonical_tags,
         timestamp=datetime.utcnow()
     )
 

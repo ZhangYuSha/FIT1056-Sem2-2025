@@ -32,6 +32,7 @@ Date: October 2025
 import streamlit as st
 import httpx
 from typing import Any, Dict, List, Optional
+import time
 
 # Base URL for backend API
 API = "http://localhost:8000"
@@ -239,7 +240,7 @@ def admin_dashboard():
     # Fetch all patients
     patients: List[Dict[str, Any]] = []
     patient_lookup: Dict[str, Dict[str, Any]] = {}
-    patients_resp = api_get("/admin/patients")
+    patients_resp = api_get("/patients")
 
     if patients_resp and patients_resp.status_code == 200:
         data = parse_json(patients_resp) or []
@@ -274,7 +275,7 @@ def admin_dashboard():
                     "role": role_choice,
                     "assigned_patient_ids": assigned,
                 }
-                resp = api_post("/admin/users", payload)
+                resp = api_post("/users", payload)
                 if resp and resp.status_code == 201:
                     data = parse_json(resp) or {}
                     st.success(data.get("message", "User created"))
@@ -295,7 +296,7 @@ def admin_dashboard():
                 st.error("Patient ID and name are required")
             else:
                 payload = {"patient_id": pid, "name": pname, "date_of_birth": str(dob)}
-                resp = api_post("/admin/patients", payload)
+                resp = api_post("/patients", payload)
                 if resp and resp.status_code == 201:
                     data = parse_json(resp) or {}
                     st.success(data.get("message", "Patient created"))
@@ -322,10 +323,11 @@ def admin_dashboard():
                 if not payload:
                     st.info("No changes to apply.")
                 else:
-                    resp = api_put(f"/admin/patients/{selected_pid}", payload)
+                    resp = api_put(f"/patients/{selected_pid}", payload)
                     if resp and resp.status_code == 200:
                         data = parse_json(resp) or {}
                         st.success(data.get("message", "Patient updated"))
+                        time.sleep(1.5)
                         st.rerun()
                     elif resp is not None:
                         st.error(get_error_message(resp))
@@ -351,7 +353,7 @@ def admin_dashboard():
     # ---------- Display Tables ----------
     st.markdown("---")
     st.subheader("📋 Users")
-    users_resp = api_get("/admin/users")
+    users_resp = api_get("/users")
     if users_resp and users_resp.status_code == 200:
         users = parse_json(users_resp) or []
         for user in users:
@@ -436,6 +438,55 @@ def admin_dashboard():
     else:
         st.subheader("👩‍⚕️ Patients")
         st.info("No patients in the system yet.")
+
+def update_patient():
+    """
+    Form for doctors and nurses to update patient details.
+
+    Includes:
+        - Name, Date of Birth
+    """
+    # Fetch all patients
+    patients: List[Dict[str, Any]] = []
+    patient_lookup: Dict[str, Dict[str, Any]] = {}
+    patients_resp = api_get("/patients")
+
+    if patients_resp and patients_resp.status_code == 200:
+        data = parse_json(patients_resp) or []
+        if isinstance(data, list):
+            patients = data
+            patient_lookup = {p["patient_id"]: p for p in patients}
+    else:
+        st.error(get_error_message(patients_resp, "Unable to load patients."))
+
+    patient_choices = list(patient_lookup.keys())
+    # ---------- Update Patient ----------
+    if patients:
+        st.subheader("✏️ Update Patient Details")
+        with st.form("update_patient_details"):
+            selected_pid = st.selectbox("Select patient", patient_choices, format_func=lambda pid: f"{pid} – {patient_lookup[pid]['name']}")
+            new_name = st.text_input("New name (optional)")
+            new_dob = st.text_input("New date of birth (YYYY-MM-DD)")
+            submitted = st.form_submit_button("Save Changes")
+
+            if submitted:
+                payload = {}
+                if new_name.strip():
+                    payload["name"] = new_name.strip()
+                if new_dob.strip():
+                    payload["date_of_birth"] = new_dob.strip()
+
+                if not payload:
+                    st.info("No changes to apply.")
+                else:
+                    resp = api_put(f"/patients/{selected_pid}", payload)
+                    if resp and resp.status_code == 200:
+                        data = parse_json(resp) or {}
+                        st.success(data.get("message", "Patient updated"))
+                        time.sleep(1.5)
+                        st.rerun()
+                    elif resp is not None:
+                        st.error(get_error_message(resp))
 
 # -------------------------------
 # Observation Form (Doctor/Nurse)
@@ -573,7 +624,7 @@ def view_patient_records():
 
     # Fetch all patients from the backend
     patients: List[Dict[str, Any]] = []
-    patients_resp = api_get("/admin/patients")
+    patients_resp = api_get("/patients")
 
     if patients_resp and patients_resp.status_code == 200:
         data = parse_json(patients_resp) or []
@@ -665,6 +716,8 @@ if st.session_state.token:
         elif st.session_state.role.lower() == "nurse":
             st.warning("No patients assigned yet. Contact an administrator.")
 
+        update_patient()
+        st.markdown("---")
         observation_form()
         st.markdown("---")
         insight_form()

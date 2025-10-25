@@ -38,7 +38,7 @@ from sqlalchemy import desc
 # -----------------------------------------------------------------------------
 
 router = APIRouter(
-    prefix="/admin",
+    prefix="",
     tags=["Admin"],
     responses={403: {"description": "Forbidden - Insufficient Permissions"}},
 )

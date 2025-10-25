@@ -240,7 +240,7 @@ def admin_dashboard():
     # Fetch all patients
     patients: List[Dict[str, Any]] = []
     patient_lookup: Dict[str, Dict[str, Any]] = {}
-    patients_resp = api_get("/patients")
+    patients_resp = api_get("/admin/patients")
 
     if patients_resp and patients_resp.status_code == 200:
         data = parse_json(patients_resp) or []
@@ -275,7 +275,7 @@ def admin_dashboard():
                     "role": role_choice,
                     "assigned_patient_ids": assigned,
                 }
-                resp = api_post("/users", payload)
+                resp = api_post("/admin/users", payload)
                 if resp and resp.status_code == 201:
                     data = parse_json(resp) or {}
                     st.success(data.get("message", "User created"))
@@ -296,7 +296,7 @@ def admin_dashboard():
                 st.error("Patient ID and name are required")
             else:
                 payload = {"patient_id": pid, "name": pname, "date_of_birth": str(dob)}
-                resp = api_post("/patients", payload)
+                resp = api_post("/admin/patients", payload)
                 if resp and resp.status_code == 201:
                     data = parse_json(resp) or {}
                     st.success(data.get("message", "Patient created"))
@@ -323,7 +323,7 @@ def admin_dashboard():
                 if not payload:
                     st.info("No changes to apply.")
                 else:
-                    resp = api_put(f"/patients/{selected_pid}", payload)
+                    resp = api_put(f"/admin/patients/{selected_pid}", payload)
                     if resp and resp.status_code == 200:
                         data = parse_json(resp) or {}
                         st.success(data.get("message", "Patient updated"))
@@ -353,7 +353,7 @@ def admin_dashboard():
     # ---------- Display Tables ----------
     st.markdown("---")
     st.subheader("📋 Users")
-    users_resp = api_get("/users")
+    users_resp = api_get("/admin/users")
     if users_resp and users_resp.status_code == 200:
         users = parse_json(users_resp) or []
         for user in users:
@@ -449,7 +449,7 @@ def update_patient():
     # Fetch all patients
     patients: List[Dict[str, Any]] = []
     patient_lookup: Dict[str, Dict[str, Any]] = {}
-    patients_resp = api_get("/patients")
+    patients_resp = api_get("/admin/patients")
 
     if patients_resp and patients_resp.status_code == 200:
         data = parse_json(patients_resp) or []
@@ -479,7 +479,7 @@ def update_patient():
                 if not payload:
                     st.info("No changes to apply.")
                 else:
-                    resp = api_put(f"/patients/{selected_pid}", payload)
+                    resp = api_put(f"/admin/patients/{selected_pid}", payload)
                     if resp and resp.status_code == 200:
                         data = parse_json(resp) or {}
                         st.success(data.get("message", "Patient updated"))
@@ -624,7 +624,7 @@ def view_patient_records():
 
     # Fetch all patients from the backend
     patients: List[Dict[str, Any]] = []
-    patients_resp = api_get("/patients")
+    patients_resp = api_get("/admin/patients")
 
     if patients_resp and patients_resp.status_code == 200:
         data = parse_json(patients_resp) or []

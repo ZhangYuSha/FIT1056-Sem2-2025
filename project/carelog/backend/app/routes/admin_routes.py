@@ -416,6 +416,10 @@ def update_patient(
     if current_user.role == "nurse":
         if not crud.is_user_assigned_to_patient(current_user.id, patient.id):
             raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
+        
+    if current_user.role != "admin" and not patient.active:
+        raise HTTPException(status_code = 400, detail="Cannot update inactive patient details")
+
 
     if payload.name is not None:
         patient.name = payload.name

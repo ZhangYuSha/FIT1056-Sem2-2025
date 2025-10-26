@@ -3,6 +3,10 @@ from backend import models
 from backend.models import UserPatientLink
 
 class FakeSession:
+    """
+    Initializing fake database to isolate this unit test.
+    Type: positive testing.
+    """
     def __init__(self):
         self.added = []
         self.committed = False
@@ -22,6 +26,10 @@ class FakeSession:
         pass
 
 def create_user_unit_test(username, password, role, session_detail):
+    """
+    Initializing fake user for create user.
+    Type: positive testing.
+    """
     if role not in ["admin", "doctor", "nurse"]:
         raise ValueError("Invalid role")
     if not username:
@@ -36,6 +44,10 @@ def create_user_unit_test(username, password, role, session_detail):
 
 @pytest.mark.parametrize("role", ["admin", "doctor", "nurse"])
 def test_create_user(role):
+    """
+    Unit testing for creating the user.
+    Type: positive testing.
+    """
     session_detail = lambda: FakeSession()
     user, fake_session = create_user_unit_test(f"{role}_user", "activate", role, session_detail)
 
@@ -54,11 +66,19 @@ def test_create_user(role):
         assert link.patient_id == 1
 
 def test_invalid_role():
+    """
+    Unit testing for inputting out of scopre roles.
+    Type: negative testing.
+    """
     session_detail = lambda: FakeSession()
     with pytest.raises(ValueError, match="Invalid role"):
         create_user_unit_test("anyone", "activate", "someone", session_detail)
 
 def test_invalid_username():
+    """
+    Unit testing for inputting invalid structure for username.
+    Type: negative testing.
+    """
     session_detail = lambda: FakeSession()
     with pytest.raises(ValueError, match="Username cannot be empty"):
         create_user_unit_test("", "activate", "doctor", session_detail)

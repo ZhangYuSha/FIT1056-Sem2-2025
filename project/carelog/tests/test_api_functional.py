@@ -225,6 +225,8 @@ class TestRecordManagement:
 
     def test_c11_duplicate_insight(self, api_client: httpx.Client, test_data: Dict):
         """(FR13) API should prevent exact duplicate insights (note + tags)."""
+        # reset test data to avoid interference
+
         payload = {
             "patient_id": test_data['p1_assigned_id'],
             "note": "This is a duplicate insight test.",

@@ -315,12 +315,25 @@ def add_insight(payload: InsightIn, current_user: models.User = Depends(require_
     p = crud.get_patient_by_patient_id(payload.patient_id)
     if not p:
         raise HTTPException(status_code=404, detail="Patient not found")
+    
+    # <-- ADDED: prevent adding insights for inactive patients (same behavior as observations)
+    if not p.active:
+        raise HTTPException(status_code=400, detail="Cannot log insights for inactive patients")
+    
+    if not payload.note or not payload.note.strip():
+        raise HTTPException(status_code=422, detail="Note is required")
 
     if current_user.role == "nurse" and not crud.is_user_assigned_to_patient(current_user.id, p.id):
         raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
 
     tags_csv = ",".join(payload.tags or [])
-    insight = crud.add_insight(p.id, current_user.id, payload.note, tags_csv)
+    try:
+        insight = crud.add_insight(p.id, current_user.id, payload.note, tags_csv)
+    except ValueError as e:
+        if "Duplicate insight" in str(e):
+            raise HTTPException(status_code=400, detail="Duplicate insight")
+        else:
+            raise
 
     return {"insight_id": insight.id, "timestamp": insight.timestamp.isoformat()}
 

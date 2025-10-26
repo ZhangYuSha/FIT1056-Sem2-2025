@@ -21,7 +21,7 @@ All timestamps are stored in **UTC** for consistency across systems.
 
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 from sqlmodel import Relationship, SQLModel, Field, UniqueConstraint
 
@@ -182,7 +182,7 @@ class ClinicalObservation(SQLModel, table=True):
     pain_level: Optional[int] = None
     diagnosis: Optional[str] = None
     vitals: Optional[str] = None
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 # -----------------------------------------------------------------------------
@@ -240,7 +240,7 @@ class Insight(SQLModel, table=True):
     author_id: Optional[int] = None
     note: str
     tags: Optional[str] = None  # Comma-separated tags (e.g., "dietary restriction,emotional support")
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     __table_args__ = (
         UniqueConstraint("patient_id", "author_id", "note", name="uq_insight_note"),

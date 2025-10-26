@@ -411,9 +411,15 @@ def admin_dashboard():
                                 insight_lines = insight.get("note", "").split('\n')
                                 formatted_insight = '<br>'.join(insight_lines)
                                 tags = insight.get("tags", [])
-                                tags_str = ", ".join(tags) if tags else "No tags"
+                                if tags:
+                                    tag_html = " ".join(
+                                        f'<span style="background:{TAG_COLOURS.get(t.lower(), "#eee")}; padding:4px 8px; border-radius:12px; margin-right:6px; font-size:12px;">{t}</span>'
+                                        for t in tags
+                                    )
+                                else:
+                                    tag_html = "<em>No tags</em>"
                                 st.markdown(
-                                    f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br><em>Tags: {tags_str}</em></div>',
+                                    f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br>{tag_html}</div>',
                                     unsafe_allow_html=True
                                 )
                         else:
@@ -450,15 +456,29 @@ def admin_dashboard():
                     with col4:
                         st.write("**Insights:**")
                         insights = patient.get("insights", [])
+                        TAG_COLOURS = {
+                            "dietary restriction": "#FFC107",
+                            "religious preference": "#DA52F1",
+                            "cultural need": "#4CAF50",
+                            "emotional support": "#03A9F4",
+                            "family-related": "#FF5722",
+                            "NA": "#BDBDBD"
+                            }
                         if insights:
                             for i, insight in enumerate(insights, 1):
                                 insight_number = len(insights) - i + 1
                                 insight_lines = insight.get("note", "").split('\n')
                                 formatted_insight = '<br>'.join(insight_lines)
                                 tags = insight.get("tags", [])
-                                tags_str = ", ".join(tags) if tags else "No tags"
+                                if tags:
+                                    tag_html = " ".join(
+                                        f'<span style="background:{TAG_COLOURS.get(t.lower(), "#eee")}; padding:4px 8px; border-radius:12px; margin-right:6px; font-size:12px;">{t}</span>'
+                                        for t in tags
+                                    )
+                                else:
+                                    tag_html = "<em>No tags</em>"
                                 st.markdown(
-                                    f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br><em>Tags: {tags_str}</em></div>',
+                                    f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br>{tag_html}</div>',
                                     unsafe_allow_html=True
                                 )
                             
@@ -518,6 +538,16 @@ def observation_form():
     if st.button("Save Observation"):
         if not patient_id:
             st.error("Patient ID is required.")
+            return
+        # <-- ADDED: check patient active status before submitting
+        patient_resp = api_get(f"/patients/{patient_id}")
+        if patient_resp and patient_resp.status_code == 200:
+            pdata = parse_json(patient_resp) or {}
+            if not pdata.get("active", True):
+                st.error("Cannot add observation for inactive patient.")
+                return
+        elif patient_resp is not None and patient_resp.status_code == 404:
+            st.error("Patient not found.")
             return
         if not mood or not eating:
             st.error("Mood and eating habits must be selected.")
@@ -602,6 +632,17 @@ def insight_form():
             st.error("Note cannot be empty.")
             return
         
+        # <-- ADDED: check patient active status before submitting
+        patient_resp = api_get(f"/patients/{patient_id}")
+        if patient_resp and patient_resp.status_code == 200:
+            pdata = parse_json(patient_resp) or {}
+            if not pdata.get("active", True):
+                st.error("Cannot add insight for inactive patient.")
+                return
+        elif patient_resp is not None and patient_resp.status_code == 404:
+            st.error("Patient not found.")
+            return
+        
         # --- Duplicate check before POST (note + tags) ---
         def _normalize_tags_list(raw):
             if not raw:
@@ -645,6 +686,35 @@ def view_patient_records():
     """
     st.header("🗂️ View Patient Records")
 
+    # Global sort control for record listing
+    sort_choice = st.radio("Sort records by", ["Newest first", "Oldest first"], horizontal=True, key="record_sort_order")
+    newest_first = sort_choice == "Newest first"
+
+    def _sort_list(items, newest_first=True):
+        """Sort items by timestamp (if dicts with 'timestamp'), otherwise reverse when needed."""
+        if not items or items == ["None"]:
+            return items
+        # dict-like entries with timestamp
+        if all(isinstance(i, dict) for i in items):
+            return sorted(items, key=lambda e: e.get("timestamp") or "", reverse=newest_first)
+        # plain strings: assume incoming order is newest-first; reverse only when oldest requested
+        return list(reversed(items)) if not newest_first else list(items)
+
+    def _format_observation(obs):
+        """Return HTML formatted observation from dict or string."""
+        if isinstance(obs, dict):
+            parts = []
+            if obs.get("diagnosis"):
+                parts.append(f"Diagnosis: {obs['diagnosis']}")
+            if obs.get("vitals"):
+                parts.append(f"Vitals: {obs['vitals']}")
+            if obs.get("mood"):
+                parts.append(f"Mood: {obs['mood']}")
+            if obs.get("pain_level") is not None:
+                parts.append(f"Pain: {obs['pain_level']}")
+            return '<br>'.join(parts) if parts else str(obs)
+        return '<br>'.join(str(obs).split('\n'))
+
     # Fetch all patients from the backend
     patients: List[Dict[str, Any]] = []
     patients_resp = api_get("/admin/patients")
@@ -681,14 +751,11 @@ def view_patient_records():
                     # OBSERVATIONS
                     # -------------------------------
                     observations = patient.get('all_observations', ['None'])
+                    observations = _sort_list(observations, newest_first=newest_first)
                     if observations and observations != ["None"]:
                         for i, obs in enumerate(observations, 1):
-                            # Number observations with newest as highest number
-                            obs_number = len(observations) - i + 1
-                            # Split by newline and join with <br> for HTML line breaks
-                            obs_lines = obs.split('\n')
-                            formatted_obs = '<br>'.join(obs_lines)
-                            # Use st.markdown with info box styling
+                            obs_number = len(observations) - i + 1 if newest_first else i
+                            formatted_obs = _format_observation(obs)
                             st.markdown(
                                 f'<div style="background-color: #e6f3ff; border-left: 5px solid #2196F3; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Observation {obs_number}<br>{formatted_obs}</div>',
                                 unsafe_allow_html=True
@@ -701,15 +768,34 @@ def view_patient_records():
                 with col4:
                     st.write("**Insights:**")
                     insights = patient.get("insights", [])
+                    insights = _sort_list(insights, newest_first=newest_first)
+                    TAG_COLOURS = {
+                        "dietary restriction": "#FFC107",
+                        "religious preference": "#DA52F1",
+                        "cultural need": "#4CAF50",
+                        "emotional support": "#03A9F4",
+                        "family-related": "#FF5722",
+                        "NA": "#BDBDBD"
+                        }
                     if insights:
                         for i, insight in enumerate(insights, 1):
                             insight_number = len(insights) - i + 1
                             insight_lines = insight.get("note", "").split('\n')
                             formatted_insight = '<br>'.join(insight_lines)
+                        for i, insight in enumerate(insights, 1):
+                            insight_number = len(insights) - i + 1 if newest_first else i
+                            insight_lines = insight.get("note", "").split('\n')
+                            formatted_insight = '<br>'.join(insight_lines)
                             tags = insight.get("tags", [])
-                            tags_str = ", ".join(tags) if tags else "No tags"
+                            if tags:
+                                tag_html = " ".join(
+                                    f'<span style="background:{TAG_COLOURS.get(t.lower(), "#eee")}; padding:4px 8px; border-radius:12px; margin-right:6px; font-size:12px;">{t}</span>'
+                                    for t in tags
+                                )
+                            else:
+                                tag_html = "<em>No tags</em>"
                             st.markdown(
-                                f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br><em>Tags: {tags_str}</em></div>',
+                                f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br>{tag_html}</div>',
                                 unsafe_allow_html=True
                             )
                     else:

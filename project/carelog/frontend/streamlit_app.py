@@ -33,6 +33,8 @@ import streamlit as st
 import httpx
 from typing import Any, Dict, List, Optional
 import time
+import pandas as pd
+
 
 # Base URL for backend API
 API = "http://localhost:8000"
@@ -438,6 +440,30 @@ def admin_dashboard():
     else:
         st.subheader("👩‍⚕️ Patients")
         st.info("No patients in the system yet.")
+    
+    st.markdown("---")
+    st.subheader("Audit Log Viewer")
+
+    resp = api_get("/admin/audit-logs")
+    if resp and resp.status_code == 200:
+        data = parse_json(resp) or []
+        if not data:
+           st.info("No audit logs found.")
+        else:
+            df = pd.DataFrame([
+               {
+                   "Record ID": item.get("id", ""),
+                   "Timestamp": item.get("timestamp", "")[:19],
+                    "User ID": item.get("user_id", ""),
+                    "Action": item.get("action", ""),
+                    "Target": f"{item.get('target_type') or ''} {item.get('target_id') or ''}".strip(),
+                    "Details": item.get("details", ""),
+                }
+                for item in data
+            ])
+            st.dataframe(df, use_container_width=True, hide_index=True)
+    else:
+        st.error("Failed to load audit logs.")
 
 def update_patient():
     """

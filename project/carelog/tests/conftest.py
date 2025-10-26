@@ -1,13 +1,24 @@
 # tests/conftest.py
 
+import sys
+from pathlib import Path
+
 import pytest
 import httpx
 from typing import Dict, Any
 
 from sqlmodel import select
 
+# Ensure the project root is importable when pytest is invoked from repo root
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from backend import auth, models
-from backend.database import get_session
+from backend.database import get_session, create_db_and_tables
+
+# Ensure the SQLite schema exists before tests touch the DB directly.
+create_db_and_tables()
 
 # --- Configuration -----------------------------------------
 
@@ -147,20 +158,29 @@ def test_data(api_client: httpx.Client, admin_headers: Dict[str, str]):
     patient_2_id = "P102_TEST"
 
     try:
-        # Create Patient 1 (Assigned)
-        p1_payload = {"patient_id": patient_1_id, "name": "John Doe (Test)", "date_of_birth": "1980-05-10"}
-        r_p1 = api_client.post("/admin/patients", json=p1_payload, headers=admin_headers)
-        if r_p1.status_code not in [201, 400]:
-            r_p1.raise_for_status()
+        # --- Create or Activate Test Patients ---
+        patient_ids = [patient_1_id, patient_2_id]
+        patient_payloads = [
+            {"patient_id": patient_1_id, "name": "John Doe (Test)", "date_of_birth": "1980-05-10"},
+            {"patient_id": patient_2_id, "name": "Jane Smith (Test)", "date_of_birth": "1992-11-20"}
+        ]
 
-        # Create Patient 2 (Unassigned)
-        p2_payload = {"patient_id": patient_2_id, "name": "Jane Smith (Test)", "date_of_birth": "1992-11-20"}
-        r_p2 = api_client.post("/admin/patients", json=p2_payload, headers=admin_headers)
-        if r_p2.status_code not in [201, 400]:
-            r_p2.raise_for_status()
+        for pid, payload in zip(patient_ids, patient_payloads):
+            # Try to create the patient
+            r_create = api_client.post("/admin/patients", json=payload, headers=admin_headers)
+
+            # If it already exists (400), that's fine, but we MUST ensure it's active
+            if r_create.status_code == 400 and "already exists" in r_create.text:
+                # This ensures the patient is active for this test run
+                r_activate = api_client.patch(f"/admin/patients/{pid}/status",
+                                              json={"active": True}, headers=admin_headers)
+                r_activate.raise_for_status()
+            # If it's any other error, fail the test
+            elif r_create.status_code != 201:
+                r_create.raise_for_status()
 
     except httpx.HTTPStatusError as e:
-        pytest.fail(f"Failed to create test patients: {e.response.text}")
+        pytest.fail(f"Failed to create/activate test patients: {e.response.text}")
 
     # --- Assign Patient 1 to Nurse ---
     # We need the nurse's DB ID. We'll fetch all users and find it.

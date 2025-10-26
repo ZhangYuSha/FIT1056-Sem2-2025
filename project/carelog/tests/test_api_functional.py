@@ -84,3 +84,42 @@ class TestAuthentication:
         assert response_ok.status_code == 403
         assert "Account locked" in response_ok.json()["detail"]
 
+# --- Test Group B: Role-Based Access Control (RBAC) ---
+
+@pytest.mark.api
+@pytest.mark.auth
+class TestRBAC:
+
+    def test_b01_mc_dc_nurse_assigned(self, api_client: httpx.Client, test_data: Dict):
+        """B-01: (MC/DC) (Role=Nurse, IsAssigned=True) -> 200 OK"""
+        url = f"/patients/{test_data['p1_assigned_id']}"
+        response = api_client.get(url, headers=test_data['nurse_headers'])
+        assert response.status_code == 200
+
+    def test_b02_mc_dc_nurse_unassigned(self, api_client: httpx.Client, test_data: Dict):
+        """B-02: (MC/DC) (Role=Nurse, IsAssigned=False) -> 403 Forbidden"""
+        url = f"/patients/{test_data['p2_unassigned_id']}"
+        response = api_client.get(url, headers=test_data['nurse_headers'])
+        assert response.status_code == 403
+        assert "not assigned" in response.json()["detail"]
+
+    def test_b03_mc_dc_doctor_unassigned(self, api_client: httpx.Client, test_data: Dict):
+        """B-03: (MC/DC) (Role=Doctor, IsAssigned=False) -> 200 OK"""
+        url = f"/patients/{test_data['p2_unassigned_id']}"
+        response = api_client.get(url, headers=test_data['doctor_headers'])
+        assert response.status_code == 200
+
+    @pytest.mark.parametrize("role, headers_key", [
+        ("Nurse", "nurse_headers"),   # B-04
+        ("Doctor", "doctor_headers"), # B-05
+    ])
+    def test_b04_admin_route_protection(self, api_client: httpx.Client, test_data: Dict,
+                                     role, headers_key):
+        """B-04, B-05: (EP Invalid) Non-admins cannot access admin routes"""
+        response = api_client.get("/admin/users", headers=test_data[headers_key])
+        assert response.status_code == 403
+
+    def test_b06_admin_route_access(self, api_client: httpx.Client, admin_headers: Dict):
+        """B-06: (EP Valid) Admin can access admin routes"""
+        response = api_client.get("/admin/users", headers=admin_headers)
+        assert response.status_code == 200

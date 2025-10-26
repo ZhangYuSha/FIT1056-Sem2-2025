@@ -1,3 +1,12 @@
+"""
+Unit Tests for Admin Patient Creation Helpers
+=============================================
+
+This module contains unit tests for the helper functions related to
+admin-driven patient creation. It tests the business logic for creating
+patients in isolation from the API endpoints.
+"""
+
 import pytest
 from backend import models
 class FakeSession:
@@ -38,7 +47,7 @@ def create_patient_unit_test(payload, created_by, session_detail):
         session.add(patient)
         session.commit()
         session.refresh(patient)
-    
+
     return {
         "id": patient.id,
         "patient_id": patient.patient_id,
@@ -48,13 +57,13 @@ def create_patient_unit_test(payload, created_by, session_detail):
 
 def test_create_patient_success():
     session_detail = lambda: FakeSession()
-    
+
     class PatientIn:
         def __init__(self):
             self.patient_id = "1"
             self.name = "Hello"
             self.date_of_birth = "2023-01-02"
-    
+
     admin = models.User(id=1, username="admin", role="admin")
     payload = PatientIn()
 
@@ -67,13 +76,13 @@ def test_create_patient_success():
 
 def test_create_patient_value_error():
     session_detail = lambda: FakeSession()
-    
+
     class PatientIn:
         def __init__(self):
             self.patient_id = ""
             self.name = "Hello"
             self.date_of_birth = "2023-01-02"
-    
+
     admin = models.User(id=1, username="admin", role="admin")
     payload = PatientIn()
 

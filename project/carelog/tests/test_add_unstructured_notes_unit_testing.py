@@ -1,3 +1,12 @@
+"""
+Unit Tests for Unstructured Note (Insight) Helpers
+==================================================
+
+This module contains unit tests for the helper functions related to
+unstructured note (insight) logging. It tests the business logic for
+creating insights in isolation from the API endpoints.
+"""
+
 import pytest
 from datetime import datetime
 from backend import models
@@ -111,12 +120,12 @@ def test_incomplete_payload(): #If input is not complete, this is what the syste
     """
     payload = {"patient_id": "1"}
     required_fields = ["patient_id", "note"]
-    
+
     for field in required_fields:
         if field not in payload:
             missing = field
             break
-    
+
     assert missing == "note"
 
 def test_empty_tags(): #When getting empty tags, this is what the system do

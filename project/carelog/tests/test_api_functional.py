@@ -1,3 +1,20 @@
+"""
+API Functional Tests for Core Workflows
+=======================================
+
+This module contains high-level functional tests that cover core user
+workflows in the CareLog API. It is organized into test classes that
+group related functionality.
+
+Test Classes:
+-------------
+- `TestAuthentication`: Verifies login, logout, password policies, and
+  account lockout.
+- `TestRBAC`: Ensures role-based access control is enforced correctly.
+- `TestRecordManagement`: Tests the creation, validation, and retrieval
+  of patient records, observations, and insights.
+"""
+
 import pytest
 import httpx
 from typing import Dict
@@ -206,4 +223,3 @@ class TestRecordManagement:
         response = api_client.post("/observations", json=payload, headers=test_data['doctor_headers'])
         assert response.status_code == 400
         assert "Vitals cannot be empty" in response.json()["detail"]
-        

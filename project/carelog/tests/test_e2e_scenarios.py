@@ -1,3 +1,13 @@
+"""
+End-to-End (E2E) Scenario Tests
+================================
+
+This module contains end-to-end tests that simulate complete user
+workflows from login to record management. These tests are designed to
+verify that the integrated system works as expected from a user's
+perspective.
+"""
+
 # tests/test_e2e_scenarios.py
 
 import pytest

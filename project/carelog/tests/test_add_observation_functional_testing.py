@@ -1,3 +1,12 @@
+"""
+Functional Tests for Clinical Observation Logging
+=================================================
+
+This module contains functional tests for the clinical observation logging
+endpoints of the CareLog backend. It verifies that observations can be
+created, validated, and that access control rules are enforced correctly.
+"""
+
 import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -39,7 +48,7 @@ def test_success(monkeypatch):
 
 def test_patient_not_found(monkeypatch):
     monkeypatch.setattr(crud, "get_patient_by_patient_id", lambda pid: None)
-    
+
     app.dependency_overrides[require_doctor_or_nurse] = lambda: models.User(id=1, role="doctor")
 
     response = client.post("/observations", json=payload_detail())

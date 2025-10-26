@@ -1,3 +1,13 @@
+"""
+Functional Tests for Admin Account Creation
+===========================================
+
+This module contains functional tests for the admin-facing user account
+creation endpoints. It verifies that new users can be created with valid
+data and that appropriate error handling is in place for invalid or
+duplicate submissions.
+"""
+
 import pytest
 from backend import crud, models
 from backend.models import UserPatientLink

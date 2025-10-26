@@ -15,3 +15,9 @@ venv/
 # Editor directories
 .vscode/
 .idea/
+
+# env files
+.env
+
+# pytest cache
+.pytest_cache/

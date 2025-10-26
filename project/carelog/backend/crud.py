@@ -29,6 +29,7 @@ from .models import (
 )
 from .database import get_session
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 
 def create_user(username: str, hashed_password: str, role: str) -> User:
@@ -186,21 +187,31 @@ def add_insight(patient_db_id: int, author_id: int, note: str, tags_csv: str) ->
 
     with get_session() as session:
         normalized_note = (note or "").strip().lower()
-        normalized_tags = ",".join(sorted([t.strip().lower() for t in (tags_csv or "").split(",") if t.strip()]))
 
-        # check for exact duplicate
+        # build canonical tags: preserve a deterministic canonical form (lowercased, sorted)
+        items = [t.strip() for t in (tags_csv or "").split(",") if t.strip()]
+        canonical_list = sorted({it for it in items}, key=lambda s: s.lower())
+        canonical_lower = ",".join([it.lower() for it in canonical_list])
+
+        # check for exact duplicate using canonical lowercased tags
         q = select(Insight).where(
             Insight.patient_id == patient_db_id,
             func.lower(func.trim(Insight.note)) == normalized_note,
-            func.coalesce(func.lower(func.trim(Insight.tags)), "") == normalized_tags,
+            func.coalesce(func.lower(func.trim(Insight.tags)), "") == canonical_lower,
         )
         if session.exec(q).first():
             raise ValueError("Duplicate insight exists for this patient.")
 
-        insight = Insight(patient_id=patient_db_id, author_id=author_id, note=note, tags=tags_csv)
+        # store the canonical lowercased tags to keep DB consistent
+        insight = Insight(patient_id=patient_db_id, author_id=author_id, note=note, tags=(canonical_lower or None))
         session.add(insight)
-        session.commit()
-        session.refresh(insight)
+        try:
+            session.commit()
+            session.refresh(insight)
+        except IntegrityError:
+            session.rollback()
+            # surface as ValueError so upper layer can return 400 instead of 500
+            raise ValueError("Duplicate insight exists for this patient.")
 
         log = AuditLog(user_id=author_id, action="add_insight", target_type="insight", target_id=insight.id)
         session.add(log)

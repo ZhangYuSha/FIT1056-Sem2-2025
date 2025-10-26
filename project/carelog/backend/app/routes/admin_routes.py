@@ -15,7 +15,7 @@ can access them (with a few exceptions where doctors/nurses can update patient d
 
 Key Components:
 ---------------
-- Uses FastAPI’s `APIRouter` for clean modular route definitions.
+- Uses FastAPI's `APIRouter` for clean modular route definitions.
 - Integrates with SQLAlchemy ORM for database interaction.
 - Depends on authentication and authorization logic from `deps.py`.
 - Each action writes to the `AuditLog` table for traceability.
@@ -24,7 +24,7 @@ Key Components:
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from backend.models import User, Patient
+from backend.models import User, Patient, ClinicalObservation, Insight
 from backend.schemas import UserCreate, UserUpdate, PatientCreate, PatientUpdate, PatientDeactivate
 from backend.auth import get_password_hash as hash_password
 from ..deps import get_db, require_role
@@ -33,6 +33,10 @@ from backend import crud
 from backend.models import ClinicalObservation
 from sqlalchemy import desc
 from backend.models import AuditLog
+from sqlalchemy import desc, and_
+from sqlalchemy.exc import IntegrityError
+from datetime import datetime
+
 
 # -----------------------------------------------------------------------------
 # ROUTER CONFIGURATION
@@ -110,7 +114,7 @@ def create_user(
 
     Audit Log:
     -----------
-    Records `create_user` with the created user’s ID, role, and assigned patients.
+    Records `create_user` with the created user's ID, role, and assigned patients.
     """
     import re
 
@@ -158,7 +162,7 @@ def create_user(
 @router.get("/users")
 def list_users(
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user = Depends(require_role("admin"))
 ):
     """
     Retrieve a list of all users in the system (Admin only).
@@ -277,7 +281,7 @@ def create_patient(
 
     Logs:
     -----
-    Records a `create_patient` audit entry with the patient’s ID.
+    Records a `create_patient` audit entry with the patient's ID.
     """
     if db.query(Patient).filter(Patient.patient_id == payload.patient_id).first():
         raise HTTPException(400, "Patient ID already exists")
@@ -309,7 +313,8 @@ def list_patients(
     --------
     A list of patient summaries:
     - ID, patient_id, name, active status, and date of birth.
-    - All observation logging
+    - All observation logging.
+    - All insight logging.
     """
     
     patients = db.query(Patient).all()
@@ -324,6 +329,14 @@ def list_patients(
             .all()
         )
         
+        # Get all insights
+        all_insights = (
+            db.query(Insight)
+            .filter(Insight.patient_id == p.id)
+            .order_by(desc(Insight.timestamp))
+            .all()
+        )
+
         # All observation details
         obs_summaries = []
         for obs in all_obs:
@@ -336,14 +349,38 @@ def list_patients(
                 f"Timestamp: {obs.timestamp.strftime('%Y-%m-%d %H:%M')}"
             )
             obs_summaries.append(obs_summary)
+
+        # All insight details
+        insight_summaries = []
+        for ins in all_insights:
+            ins_summary = (
+                f"{ins.note}\n"
+                f"Tags: {ins.tags or 'None'}\n"
+                f"Timestamp: {ins.timestamp.strftime('%Y-%m-%d %H:%M')}"
+            )
+            insight_summaries.append(ins_summary)
         
+        # build structured insights for frontend
+        insight_structured = []
+        for ins in all_insights:
+            insight_structured.append({
+                "id": ins.id,
+                "author_id": ins.author_id,
+                "note": ins.note,
+                # tags stored as CSV in DB -> expose as list for frontend
+                "tags": (ins.tags or "").split(",") if ins.tags else [],
+                "timestamp": ins.timestamp.isoformat() if ins.timestamp else None,
+            })
+
         result.append({
             "id": p.id,
             "patient_id": p.patient_id,
             "name": p.name,
             "active": p.active,
             "date_of_birth": p.date_of_birth,
-            "all_observations": obs_summaries if obs_summaries else ["None"]
+            "all_observations": obs_summaries if obs_summaries else ["None"],
+            "all_insights": insight_summaries if insight_summaries else ["None"],
+            "insights": insight_structured,  # <- added for frontend.view_patient_records
         })
     
     return result
@@ -451,3 +488,190 @@ def show_audit_logs(
                            })
         
     return result
+
+
+
+# ------- For preventing duplication of observations & insights -------
+
+
+# -----------------------------------------------------------------------------
+# CLINICAL OBSERVATION ROUTES
+# -----------------------------------------------------------------------------
+@router.post("/patients/{patient_id}/observations", status_code=201)
+def create_observation(
+    patient_id: str,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_role("doctor", "nurse"))
+):
+    """
+    Create a new clinical observation for a patient.
+    Prevents duplicates based on mood, eating_habits, and diagnosis.
+    """
+    existing = db.query(ClinicalObservation).filter_by(
+        patient_id=patient_id,
+        author_id=current_user.id,
+        mood=payload.get("mood"),
+        eating_habits=payload.get("eating_habits"),
+        diagnosis=payload.get("diagnosis")
+    ).first()
+
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail="Duplicate observation detected for this patient."
+        )
+
+    new_obs = ClinicalObservation(
+        patient_id=patient_id,
+        author_id=current_user.id,
+        mood=payload.get("mood"),
+        eating_habits=payload.get("eating_habits"),
+        pain_level=payload.get("pain_level"),
+        diagnosis=payload.get("diagnosis"),
+        vitals=payload.get("vitals"),
+        timestamp=datetime.utcnow()
+    )
+
+    try:
+        db.add(new_obs)
+        db.commit()
+        db.refresh(new_obs)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Duplicate clinical observation detected.")
+
+    audit_log(db, current_user.id, "CREATE_OBSERVATION", "ClinicalObservation", new_obs.id)
+    return {"message": "Observation recorded successfully", "observation_id": new_obs.id}
+
+
+# -----------------------------------------------------------------------------
+# HUMAN-CENTERED INSIGHT ROUTES
+# -----------------------------------------------------------------------------
+@router.post("/patients/{patient_id}/insights", status_code=201)
+def create_insight(
+    patient_id: str,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_role("doctor", "nurse"))
+):
+    """
+    Create a new human-centered insight (note) for a patient.
+    Only treat as duplicate when the note AND the stored canonical tags string are identical.
+    Different tags for the same note will NOT be considered duplicates.
+    """
+    def _normalize_tags(raw):
+        # Accept either a list or a comma-separated string; return canonical string and a set (lowercased)
+        if raw is None:
+            return "", set()
+        if isinstance(raw, (list, tuple)):
+            items = [str(t).strip() for t in raw if str(t).strip()]
+        else:
+            items = [t.strip() for t in str(raw).split(",") if t.strip()]
+        # Normalize casing for comparison but keep original-case canonical string sorted for storage
+        unique = sorted({it for it in items}, key=lambda s: s.lower())
+        canonical = ",".join(unique)
+        canonical_set = {it.lower() for it in unique}
+        return canonical, canonical_set
+
+    note_text = payload.get("note")
+    canonical_tags, _ = _normalize_tags(payload.get("tags"))
+
+    # Only consider it a duplicate if note AND canonical tags string match an existing record
+    existing = (
+        db.query(Insight)
+        .filter(
+            Insight.patient_id == patient_id,
+            Insight.author_id == current_user.id,
+            Insight.note == note_text,
+            Insight.tags == (canonical_tags or None)  # handle empty string vs NULL consistently
+        )
+        .first()
+    )
+
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail="Duplicate insight detected for this patient."
+        )
+
+    # Create new insight
+    new_insight = Insight(
+        patient_id=patient_id,
+        author_id=current_user.id,
+        note=note_text,
+        tags=canonical_tags,
+        timestamp=datetime.utcnow()
+    )
+
+    try:
+        db.add(new_insight)
+        db.commit()
+        db.refresh(new_insight)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Duplicate insight detected.")
+
+    audit_log(db, current_user.id, "CREATE_INSIGHT", "Insight", new_insight.id)
+    return {"message": "Insight added successfully", "insight_id": new_insight.id}
+
+
+# new endpoint — put it under the other /patients routes
+@router.get("/patients/{patient_id}/records")
+def patient_records(
+    patient_id: str,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin", "doctor", "nurse")),
+):
+    """
+    Return a patient's observations and insights in structured JSON.
+    Used by the frontend for display and duplicate-checking.
+    """
+    patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+
+    # nurses only see assigned patients
+    if current_user.role == "nurse":
+        if not crud.is_user_assigned_to_patient(current_user.id, patient.id):
+            raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
+
+    observations = (
+        db.query(ClinicalObservation)
+        .filter(ClinicalObservation.patient_id == patient.id)
+        .order_by(desc(ClinicalObservation.timestamp))
+        .all()
+    )
+    insights = (
+        db.query(Insight)
+        .filter(Insight.patient_id == patient.id)
+        .order_by(desc(Insight.timestamp))
+        .all()
+    )
+
+    obs_list = [
+        {
+            "id": o.id,
+            "author_id": o.author_id,
+            "mood": o.mood,
+            "eating_habits": o.eating_habits,
+            "pain_level": o.pain_level,
+            "diagnosis": o.diagnosis,
+            "vitals": o.vitals,
+            "timestamp": o.timestamp.isoformat(),
+        }
+        for o in observations
+    ]
+
+    ins_list = [
+        {
+            "id": i.id,
+            "author_id": i.author_id,
+            "note": i.note,
+            "tags": (i.tags or "").split(",") if i.tags else [],
+            "timestamp": i.timestamp.isoformat(),
+        }
+        for i in insights
+    ]
+
+    return {"patient": {"id": patient.id, "patient_id": patient.patient_id, "name": patient.name}, "observations": obs_list, "insights": ins_list}

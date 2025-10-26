@@ -1,3 +1,12 @@
+"""
+Functional Tests for Doctor Observation Logging
+===============================================
+
+This module contains functional tests specifically for the doctor's
+observation logging workflow. It verifies that a doctor can successfully
+log an observation for a patient.
+"""
+
 import pytest
 from fastapi.testclient import TestClient
 from fastapi import HTTPException
@@ -51,10 +60,10 @@ def get_patient_unit_test(patient_id, current_user, get_patient_fn, is_assigned_
     patient = get_patient_fn(patient_id)
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
-    
+
     if current_user.role == "nurse" and not is_assigned_fn(current_user.id, patient.id):
         raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
-    
+
     return {
         "id": patient.id,
         "patient_id": patient.patient_id,

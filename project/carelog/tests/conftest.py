@@ -1,5 +1,30 @@
 # tests/conftest.py
 
+"""
+Shared Pytest Fixtures and Helpers
+==================================
+
+This module defines shared fixtures and helper functions used across the
+CareLog test suite. It simplifies test setup by providing reusable components
+for making API requests, managing authentication, and setting up test data.
+
+Fixtures:
+---------
+- `api_client`: A session-scoped `httpx.Client` for making API requests.
+- `admin_token`: An authentication token for the default admin user.
+- `admin_headers`: Authorization headers for the default admin user.
+- `reset_seeded_admin_state`: An auto-used fixture to unlock the admin account.
+- `test_data`: Sets up a consistent state with a doctor, nurse, and patients.
+
+Helpers:
+--------
+- `get_auth_token`: Logs in a user and returns their access token.
+- `get_auth_headers`: Creates authorization headers from a token.
+- `_ensure_admin_unlocked`: Resets the admin account's lock status.
+
+This setup ensures that tests are deterministic and independent.
+"""
+
 import sys
 from pathlib import Path
 
@@ -34,7 +59,15 @@ ADMIN_PASS = "Admin123"
 @pytest.fixture(scope="session")
 def api_client():
     """
-    A session-scoped httpx client for making API requests.
+    Provides a session-scoped `httpx.Client` for making API requests.
+
+    This fixture is scoped to the entire test session, meaning a single
+    client is created and reused for all tests, which is more efficient
+    than creating a new client for every test function.
+
+    Yields:
+        httpx.Client: An initialized httpx client with the `base_url`
+                      set to the running API (http://localhost:8000).
     """
     with httpx.Client(base_url=API_BASE_URL) as client:
         yield client
@@ -44,6 +77,22 @@ def api_client():
 def get_auth_token(client: httpx.Client, username: str, password: str, role: str = None) -> str:
     """
     Logs in a user and returns their access token.
+
+    This is a helper function used by fixtures to authenticate. It will
+    force the test suite to fail if login is unsuccessful, as this
+    indicates a broken setup state.
+
+    Args:
+        client: The `httpx.Client` to use for the request.
+        username: The username to log in with.
+        password: The password to log in with.
+        role: The optional role to specify during login.
+
+    Raises:
+        pytest.fail: If the login request fails (e.g., 401, 403, 500).
+
+    Returns:
+        The JWT access token string.
     """
     payload = {"username": username, "password": password}
     if role:
@@ -61,14 +110,33 @@ def get_auth_token(client: httpx.Client, username: str, password: str, role: str
 
 def get_auth_headers(token: str) -> Dict[str, str]:
     """
-    Returns an authorization header dict from a token.
+    Creates an 'Authorization' header dictionary from a token.
+
+    Args:
+        token: The JWT access token.
+
+    Returns:
+        A dictionary formatted for use in `httpx` headers.
     """
     return {"Authorization": f"Bearer {token}"}
 
 # --- Internal Helpers ---------------------------------------
 
 def _ensure_admin_unlocked():
-    """Reset the seeded admin account so login-based tests stay deterministic."""
+    """
+    Resets the seeded admin account to a known-good, unlocked state.
+
+    This is a critical helper to prevent test pollution. If a test
+    (e.g., `test_a10_account_lockout`) locks the admin account, this
+    function ensures it is unlocked and the password is correct
+    before the next test runs.
+
+    It directly accesses the database session to:
+    1. Find the 'admin' user (or create it if it's missing).
+    2. Reset `failed_logins` to 0.
+    3. Set `locked` to False.
+    4. Reset the password to the known `ADMIN_PASS`.
+    """
     with get_session() as session:
         admin = session.exec(select(models.User).where(models.User.username == ADMIN_USER)).first()
         if not admin:
@@ -91,7 +159,16 @@ def _ensure_admin_unlocked():
 @pytest.fixture(scope="session")
 def admin_token(api_client: httpx.Client) -> str:
     """
-    Returns an auth token for the default admin user.
+    Provides a session-scoped auth token for the default admin user.
+
+    This fixture ensures the admin account is unlocked at the *start*
+    of the test session and then fetches a valid JWT token.
+
+    Args:
+        api_client: The session-scoped API client.
+
+    Returns:
+        A valid JWT access token for the 'admin' user.
     """
     _ensure_admin_unlocked()
     return get_auth_token(api_client, ADMIN_USER, ADMIN_PASS, "admin")
@@ -99,14 +176,30 @@ def admin_token(api_client: httpx.Client) -> str:
 @pytest.fixture(scope="session")
 def admin_headers(admin_token: str) -> Dict[str, str]:
     """
-    Returns auth headers for the default admin user.
+    Provides session-scoped auth headers for the default admin user.
+
+    A simple convenience fixture that depends on `admin_token`.
+
+    Args:
+        admin_token: The admin's auth token from the `admin_token` fixture.
+
+    Returns:
+        The 'Authorization' header dictionary.
     """
     return get_auth_headers(admin_token)
 
 
 @pytest.fixture(autouse=True)
 def reset_seeded_admin_state():
-    """Ensure the seeded admin account is unlocked before each test."""
+    """
+    Auto-use fixture to reset the admin account state before *each test*.
+
+    This fixture is the primary mechanism for preventing test pollution
+    from the account lockout test. It automatically runs before every
+    test function (due to `autouse=True` and default function scope)
+    and calls `_ensure_admin_unlocked` to guarantee the 'admin' user
+    is always in a valid, unlocked state.
+    """
     _ensure_admin_unlocked()
     yield
 
@@ -115,15 +208,32 @@ def reset_seeded_admin_state():
 @pytest.fixture(scope="function")
 def test_data(api_client: httpx.Client, admin_headers: Dict[str, str]):
     """
-    This fixture ensures a consistent state for tests. It:
-    1. Creates a Doctor
-    2. Creates a Nurse
-    3. Creates two Patients (one assigned, one unassigned)
-    4. Yields all relevant data (tokens, IDs) to the test.
-    5. (Future improvement): Could add cleanup logic to delete created items.
+    Provides a clean, function-scoped test environment with standard users.
 
-    *Note: For a real project, this would ideally clean and re-seed
-    the database. For this MVP, we'll just create unique users/patients.*
+    This fixture is requested by most functional tests. It runs *per test*
+    (scope="function") to create a consistent and isolated set of data:
+
+    - Creates User: 'doctor_a_test' (Role: doctor)
+    - Creates User: 'nurse_a_test' (Role: nurse)
+    - Creates Patient: 'P101_TEST' (Active: True)
+    - Creates Patient: 'P102_TEST' (Active: True)
+    - Assigns 'P101_TEST' to 'nurse_a_test'.
+
+    It handles cases where data might exist from a previous failed run
+    by ignoring "already exists" errors and ensuring patients are "active".
+
+    Args:
+        api_client: The session-scoped API client.
+        admin_headers: Auth headers for the admin.
+
+    Yields:
+        A dictionary containing:
+            - 'doctor_token' (str)
+            - 'doctor_headers' (dict)
+            - 'nurse_token' (str)
+            - 'nurse_headers' (dict)
+            - 'p1_assigned_id' (str) - Patient assigned to the nurse.
+            - 'p2_unassigned_id' (str) - Patient *not* assigned.
     """
 
     # --- Create Test Users ---

@@ -1,3 +1,12 @@
+"""
+Unit Tests for Admin Account Creation Helpers
+=============================================
+
+This module contains unit tests for the helper functions related to
+admin-driven user account creation. It tests the business logic for
+creating users in isolation from the API endpoints.
+"""
+
 import pytest
 from backend import models
 from backend.models import UserPatientLink

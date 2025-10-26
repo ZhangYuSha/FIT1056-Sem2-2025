@@ -1,3 +1,12 @@
+"""
+Unit Tests for Patient Retrieval Helpers
+========================================
+
+This module contains unit tests for the helper functions related to
+retrieving patient data. It tests the business logic for fetching
+patient records in isolation from the API endpoints.
+"""
+
 import pytest
 from fastapi import HTTPException
 from backend import models
@@ -25,10 +34,10 @@ def get_patient_unit_test(patient_id, current_user, get_patient_fn, is_assigned_
     patient = get_patient_fn(patient_id)
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
-    
+
     if current_user.role == "nurse" and not is_assigned_fn(current_user.id, patient.id):
         raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
-    
+
     return {
         "id": patient.id,
         "patient_id": patient.patient_id,

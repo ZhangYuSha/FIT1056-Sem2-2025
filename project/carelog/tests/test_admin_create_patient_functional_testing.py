@@ -1,3 +1,12 @@
+"""
+Functional Tests for Admin Patient Creation
+===========================================
+
+This module contains functional tests for the admin-facing patient
+creation endpoints. It verifies that new patients can be created with
+valid data and that duplicate patient IDs are handled correctly.
+"""
+
 import pytest
 from fastapi.testclient import TestClient
 from backend.main import app, require_role_admin
@@ -39,7 +48,7 @@ def test_create_patient_success(monkeypatch):
     assert data["id"] == 1
     assert data["patient_id"] == "1"
     assert data["name"] == "Hello"
-    
+
     app.dependency_overrides = {}
 
 def test_create_patient_not_fulfilled(monkeypatch):
@@ -57,7 +66,7 @@ def test_create_patient_not_fulfilled(monkeypatch):
     assert response.status_code == 422
     data = response.json()
     assert "detail" in data
-    
+
     app.dependency_overrides = {}
 
 def test_create_patient_wrong_data_type(monkeypatch):

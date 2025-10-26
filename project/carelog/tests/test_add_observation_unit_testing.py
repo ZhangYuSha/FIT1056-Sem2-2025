@@ -1,3 +1,12 @@
+"""
+Unit Tests for Clinical Observation Helpers
+===========================================
+
+This module contains unit tests for the helper functions related to
+clinical observation logging. It isolates and tests the business logic
+for creating observations without making actual API requests.
+"""
+
 import pytest
 from datetime import datetime
 from backend import models

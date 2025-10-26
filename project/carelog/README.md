@@ -24,13 +24,24 @@ If you prefer to start from a clean environment, delete the existing `project/ca
 project/carelog/
 ├── backend/         # FastAPI application
 ├── frontend/        # Streamlit dashboard
+├── tests/           # Pytest-based unit, integration and functional suites
 ├── requirements.txt # Pinned Python dependencies
 └── venv/            # Virtual environment (optional to keep)
 ```
 
 ---
+## 3. Main features
 
-## 3. Installing dependencies
+- **Authentication & RBAC**: JWT-based login with password policy enforcement, automatic account lockout on repeated failures, and role-aware access checks for admin/doctor/nurse actions.
+- **Patient management**: Admins can create, list, update and deactivate patients, while assignments link caregivers to their patients.
+- **Clinical observations**: Doctors and assigned nurses record structured observations with validated pain scales, required vitals, and duplicate detection.
+- **Insight logging**: Unstructured notes support tag metadata, preventing exact duplicates while allowing the same note with different tag sets.
+- **Audit trail**: Key admin activities and record changes are persisted to the audit log for traceability.
+- **Streamlit dashboard**: A lightweight UI that speaks to the FastAPI backend for daily workflows.
+
+---
+
+## 4. Installing dependencies
 
 From the `project/carelog` directory:
 
@@ -48,7 +59,7 @@ The requirements file pins all backend and frontend dependencies, including Fast
 
 ---
 
-## 4. Running the backend (FastAPI)
+## 5. Running the backend (FastAPI)
 
 From `project/carelog` with the virtual environment activated:
 
@@ -70,7 +81,7 @@ The backend seeds a default admin user on startup:
 
 ---
 
-## 5. Running the frontend (Streamlit)
+## 6. Running the frontend (Streamlit)
 
 In another terminal (keep the backend running), activate the same virtual environment and launch Streamlit:
 
@@ -84,7 +95,31 @@ The dashboard connects to the FastAPI server at `http://localhost:8000`. Log in 
 
 ---
 
-## 6. Troubleshooting
+## 7. Running the automated tests
+
+From `project/carelog` with the virtual environment activated:
+
+```bash
+pytest tests
+```
+
+The suite covers FastAPI units, integration points, and end-to-end scenarios, mirroring the functionality described above. A clean database is created automatically if `backend/carelog.db` is missing.
+
+---
+
+## 8. Resetting the local SQLite database
+
+The backend seeds starter data on launch. If you need to wipe the state during local development:
+
+```bash
+rm backend/carelog.db
+```
+
+Restarting the FastAPI server will recreate the schema, reseed the default admin user, and run lightweight migrations.
+
+---
+
+## 9. Troubleshooting
 
 - **"Address already in use" when starting Uvicorn**: another instance may already be listening on port 8000. Stop it (Ctrl+C) or change the port, e.g. `--port 8001`.
 - **`password cannot be longer than 72 bytes`**: the backend caps passwords at 72 characters when hashing and verifying. If you see this error, ensure both hashing and verification use the provided helper functions.
@@ -92,14 +127,6 @@ The dashboard connects to the FastAPI server at `http://localhost:8000`. Log in 
 
 ---
 
-## 7. Development tips
-
-- Use VS Code’s Python extension; the workspace settings point to `project/carelog/venv/bin/python`.
-- Format code with `black` or `ruff` (add to requirements if desired).
-- Consider adding `.env` support or configuration modules for production secrets.
-
----
-
-## 8. License
+## 10. License
 
 This repository is part of FIT1056 coursework. Use is limited to educational purposes unless otherwise noted.

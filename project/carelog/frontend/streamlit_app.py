@@ -25,7 +25,7 @@ The backend API must be running at `http://localhost:8000` and implement the fol
 - `/insights`
 - `/tags`
 
-Author: Tharani Prathaban
+Author: Tharani, Isabella, Hanaka, Hilya
 Date: October 2025
 """
 
@@ -367,7 +367,7 @@ def admin_dashboard():
 
     st.subheader("👥 Patients Information")
     if patients:
-        
+
         active_patients = [p for p in patients if p.get("active", True)]
         inactive_patients = [p for p in patients if not p.get("active", True)]
 
@@ -435,7 +435,7 @@ def admin_dashboard():
                                     f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br>{tag_html}</div>',
                                     unsafe_allow_html=True
                                 )
-                            
+
                         else:
                             st.info("No insights yet.")
         else:
@@ -495,14 +495,14 @@ def admin_dashboard():
                                     f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br>{tag_html}</div>',
                                     unsafe_allow_html=True
                                 )
-                            
+
                         else:
                             st.info("No insights yet.")
         else:
             st.info("No inactive patients.")
     else:
         st.info("No patients in the system yet.")
-    
+
     st.markdown("---")
     st.subheader("Audit Log Viewer")
 
@@ -642,7 +642,7 @@ def observation_form():
         if not vitals.strip():
             st.error("Vitals cannot be empty.")
             return
-        
+
         # --- ✅ Duplicate check before POST ---
         existing_resp = api_get(f"/admin/patients/{patient_id}/records")
         if existing_resp and existing_resp.status_code == 200:
@@ -658,7 +658,7 @@ def observation_form():
                     st.warning("⚠️ Duplicate observation detected. Entry not saved.")
                     return
         # ------------------------------------
-        
+
         payload = {
             "patient_id": patient_id,
             "mood": mood,
@@ -718,7 +718,7 @@ def insight_form():
         if not note.strip():
             st.error("Note cannot be empty.")
             return
-        
+
         # <-- ADDED: check patient active status before submitting
         patient_resp = api_get(f"/patients/{patient_id}")
         if patient_resp and patient_resp.status_code == 200:
@@ -729,7 +729,7 @@ def insight_form():
         elif patient_resp is not None and patient_resp.status_code == 404:
             st.error("Patient not found.")
             return
-        
+
         # --- Duplicate check before POST (note + tags) ---
         def _normalize_tags_list(raw):
             if not raw:
@@ -754,7 +754,7 @@ def insight_form():
                         st.warning("⚠️ Duplicate insight detected. Entry not saved.")
                         return
         # ------------------------------------
-             
+
         payload = {"patient_id": patient_id, "note": note, "tags": chosen_tags}
         resp = api_post("/insights", payload)
         if resp and resp.status_code == 200:

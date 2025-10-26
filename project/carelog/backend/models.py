@@ -93,6 +93,7 @@ class User(SQLModel, table=True):
         back_populates="users",
         link_model=UserPatientLink
     )
+    
 
 
 # -----------------------------------------------------------------------------

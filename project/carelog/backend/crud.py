@@ -235,6 +235,8 @@ def get_patient_by_patient_id(pid: str) -> Patient | None:
     with get_session() as session:
         q = select(Patient).where(Patient.patient_id == pid)
         return session.exec(q).first()
+    
+
 
 
 def sync_user_assignments(db: Session, user: User, patient_ids: Iterable[str]) -> None:

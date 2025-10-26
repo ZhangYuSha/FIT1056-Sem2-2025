@@ -409,6 +409,15 @@ def admin_dashboard():
                     with col4:
                         st.write("**Insights:**")
                         insights = patient.get("insights", [])
+                        insights = patient.get("insights", [])
+                        TAG_COLOURS = {
+                            "dietary restriction": "#FFC107",
+                            "religious preference": "#DA52F1",
+                            "cultural need": "#4CAF50",
+                            "emotional support": "#03A9F4",
+                            "family-related": "#FF5722",
+                            "NA": "#BDBDBD"
+                            }
                         if insights:
                             for i, insight in enumerate(insights, 1):
                                 insight_number = len(insights) - i + 1
@@ -426,6 +435,7 @@ def admin_dashboard():
                                     f'<div style="background-color: #fff3e6; border-left: 5px solid #ff9800; padding: 10px; border-radius: 5px; margin-bottom: 10px;">Insight {insight_number}<br>{formatted_insight}<br>{tag_html}</div>',
                                     unsafe_allow_html=True
                                 )
+                            
                         else:
                             st.info("No insights yet.")
         else:

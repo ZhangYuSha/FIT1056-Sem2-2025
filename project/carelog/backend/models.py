@@ -93,6 +93,7 @@ class User(SQLModel, table=True):
         back_populates="users",
         link_model=UserPatientLink
     )
+    
 
 
 # -----------------------------------------------------------------------------
@@ -243,7 +244,8 @@ class Insight(SQLModel, table=True):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     __table_args__ = (
-        UniqueConstraint("patient_id", "author_id", "note", name="uq_insight_note"),
+        # ensure uniqueness only when patient_id, author_id, note AND tags are identical
+        UniqueConstraint("patient_id", "author_id", "note", "tags", name="uq_insight_patient_author_note_tags"),
     )
 
 

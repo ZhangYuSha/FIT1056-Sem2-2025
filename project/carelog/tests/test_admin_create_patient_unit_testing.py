@@ -1,6 +1,10 @@
 import pytest
 from backend import models
 class FakeSession:
+    """
+    Initializing fake database to be referred to the other functions.
+    Type: positive testing.
+    """
     def __init__(self):
         self.added = []
         self.committed = False
@@ -19,6 +23,9 @@ class FakeSession:
     def __exit__(self, exc_type, exc_val, exc_tb):
         pass
 def create_patient_unit_test(payload, created_by, session_detail):
+    """
+    Initializing a fake user for create patient.
+    """
     if not payload.patient_id:
         raise ValueError("ID cannot be empty")
     patient = models.Patient(

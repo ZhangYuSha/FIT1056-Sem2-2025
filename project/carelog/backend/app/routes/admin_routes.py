@@ -30,6 +30,8 @@ from backend.auth import get_password_hash as hash_password
 from ..deps import get_db, require_role
 from ..audit import audit_log
 from backend import crud
+from backend.models import ClinicalObservation
+from sqlalchemy import desc
 
 # -----------------------------------------------------------------------------
 # ROUTER CONFIGURATION
@@ -188,7 +190,7 @@ def update_user(
     current_user=Depends(require_role("admin"))
 ):
     """
-    Update an existing user’s details (Admin only).
+    Update an existing user's details (Admin only).
 
     Features:
     ----------
@@ -262,7 +264,7 @@ def delete_user(
 def create_patient(
     payload: PatientCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user = Depends(require_role("admin"))
 ):
     """
     Create a new patient record in the database (Admin only).
@@ -297,28 +299,53 @@ def create_patient(
 @router.get("/patients")
 def list_patients(
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user = Depends(require_role("admin", "doctor", "nurse"))
 ):
     """
-    Retrieve all patient records (Admin only).
+    Retrieve all patient records with all their clinical observations (according to the account type).
 
     Returns:
     --------
     A list of patient summaries:
     - ID, patient_id, name, active status, and date of birth.
+    - All observation logging
     """
+    
     patients = db.query(Patient).all()
-    return [
-        {
+    
+    result = []
+    for p in patients:
+        # Get all observations for this patient, ordered by timestamp (most recent first)
+        all_obs = (
+            db.query(ClinicalObservation)
+            .filter(ClinicalObservation.patient_id == p.id)
+            .order_by(desc(ClinicalObservation.timestamp))
+            .all()
+        )
+        
+        # All observation details
+        obs_summaries = []
+        for obs in all_obs:
+            obs_summary = (
+                f"Mood: {obs.mood}\n"
+                f"Eating: {obs.eating_habits}\n"
+                f"Pain: {obs.pain_level or 'N/A'}\n"
+                f"Diagnosis: {obs.diagnosis or 'N/A'}\n"
+                f"Vitals: {obs.vitals or 'N/A'}\n"
+                f"Timestamp: {obs.timestamp.strftime('%Y-%m-%d %H:%M')}"
+            )
+            obs_summaries.append(obs_summary)
+        
+        result.append({
             "id": p.id,
             "patient_id": p.patient_id,
             "name": p.name,
             "active": p.active,
             "date_of_birth": p.date_of_birth,
-        }
-        for p in patients
-    ]
-
+            "all_observations": obs_summaries if obs_summaries else ["None"]
+        })
+    
+    return result
 
 @router.put("/patients/{patient_id}")
 def update_patient(
@@ -369,7 +396,7 @@ def set_patient_status(
     patient_id: str,
     payload: PatientDeactivate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user = Depends(require_role("admin"))
 ):
     """
     Activate or deactivate a patient record (Admin only).

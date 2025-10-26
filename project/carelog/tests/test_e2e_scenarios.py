@@ -36,11 +36,6 @@ class TestE2EScenarios:
         p1_id = test_data['p1_assigned_id']
         p2_id = test_data['p2_unassigned_id']
 
-        # 1. Doctor views all patients (Streamlit's "View Patient Records" calls /admin/patients)
-        # Note: The Streamlit app actually calls /admin/patients, which is incorrect.
-        # It *should* call /admin/patients/{id}/records for each patient.
-        # We'll test the endpoint the UI *actually* calls.
-
         # Let's assume the UI calls /admin/patients to get the list
         r_all_patients = api_client.get("/admin/patients", headers=doctor_headers)
         assert r_all_patients.status_code == 200
@@ -76,9 +71,7 @@ class TestE2EScenarios:
         assert r_status.status_code == 200
         assert r_status.json()["active"] is False
 
-        # The Streamlit app (streamlit_app.py, line 700) would stop here and show
-        # st.error("Cannot add observation for inactive patient.")
-        # We will assert this behavior by checking the active flag.
+        # 2b. Attempt to log observation
         if r_status.json()["active"] is False:
             assert True # This simulates the Streamlit app's "if not pdata.get('active', True):" check
         else:

@@ -66,7 +66,7 @@ with get_session() as s:
 class LoginIn(BaseModel):
     """
     Represents the expected input for the `/auth/login` endpoint.
-    
+
     Attributes:
     -----------
     username : str
@@ -127,7 +127,7 @@ class PatientIn(BaseModel):
     """
     Represents the input model for creating a new patient record.
     Only admins are allowed to create new patients.
-    
+
     Attributes:
     -----------
     patient_id : str
@@ -216,7 +216,7 @@ class EatingOption(str, Enum):
 class ObsIn(BaseModel):
     """
     Represents clinical observation input data.
-    
+
     Attributes:
     -----------
     patient_id : str
@@ -263,21 +263,24 @@ def add_observation(payload: ObsIn, current_user: models.User = Depends(require_
 
     if not p.active:
         raise HTTPException(status_code=400, detail="Cannot log observations for inactive patients")
-    
+
     if current_user.role == "nurse" and not crud.is_user_assigned_to_patient(current_user.id, p.id):
         raise HTTPException(status_code=403, detail="Nurse is not assigned to this patient")
 
     if not payload.vitals.strip():
         raise HTTPException(status_code=400, detail="Vitals cannot be empty")
 
-    obs = crud.add_clinical_observation(
-        p.id, current_user.id,
-        mood=payload.mood,
-        eating_habits=payload.eating_habits,
-        pain_level=payload.pain_level,
-        diagnosis=payload.diagnosis,
-        vitals=payload.vitals
-    )
+    try:
+        obs = crud.add_clinical_observation(
+            p.id, current_user.id,
+            mood=payload.mood,
+            eating_habits=payload.eating_habits,
+            pain_level=payload.pain_level,
+            diagnosis=payload.diagnosis,
+            vitals=payload.vitals
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     return {"observation_id": obs.id, "timestamp": obs.timestamp.isoformat()}
 
@@ -288,7 +291,7 @@ def add_observation(payload: ObsIn, current_user: models.User = Depends(require_
 class InsightIn(BaseModel):
     """
     Represents the model for submitting an insight or observation note.
-    
+
     Attributes:
     -----------
     patient_id : str
@@ -301,7 +304,7 @@ class InsightIn(BaseModel):
     patient_id: str
     note: str
     tags: Optional[List[str]] = []
-    
+
 @app.post("/insights")
 def add_insight(payload: InsightIn, current_user: models.User = Depends(require_doctor_or_nurse)):
     """
@@ -315,11 +318,11 @@ def add_insight(payload: InsightIn, current_user: models.User = Depends(require_
     p = crud.get_patient_by_patient_id(payload.patient_id)
     if not p:
         raise HTTPException(status_code=404, detail="Patient not found")
-    
+
     # <-- ADDED: prevent adding insights for inactive patients (same behavior as observations)
     if not p.active:
         raise HTTPException(status_code=400, detail="Cannot log insights for inactive patients")
-    
+
     if not payload.note or not payload.note.strip():
         raise HTTPException(status_code=422, detail="Note is required")
 

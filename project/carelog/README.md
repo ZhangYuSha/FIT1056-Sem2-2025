@@ -42,7 +42,6 @@ project/carelog/
 ---
 
 ## 4. Installing dependencies
-## 3. Installing dependencies
 
 From the `project/carelog` directory:
 

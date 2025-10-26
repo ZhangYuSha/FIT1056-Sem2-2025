@@ -28,6 +28,7 @@ from .models import (
     UserPatientLink,
 )
 from .database import get_session
+from sqlalchemy import func
 
 
 def create_user(username: str, hashed_password: str, role: str) -> User:
@@ -128,6 +129,25 @@ def add_clinical_observation(patient_db_id: int, author_id: int, **kwargs) -> Cl
         add_clinical_observation(1, 3, observation_type="vital_sign", notes="Stable condition")
     """
     with get_session() as session:
+        
+        # Duplicate-checking section
+        normalized_diagnosis = (kwargs.get("diagnosis") or "").strip().lower()
+        normalized_vitals = (kwargs.get("vitals") or "").strip().lower()
+        normalized_mood = (kwargs.get("mood") or "").strip().lower()
+        normalized_eating = (kwargs.get("eating_habits") or "").strip().lower()
+        pain_level = kwargs.get("pain_level")
+
+        q = select(ClinicalObservation).where(
+            ClinicalObservation.patient_id == patient_db_id,
+            func.lower(func.trim(ClinicalObservation.diagnosis)) == normalized_diagnosis,
+            func.lower(func.trim(ClinicalObservation.vitals)) == normalized_vitals,
+            func.lower(func.trim(ClinicalObservation.mood)) == normalized_mood,
+            func.lower(func.trim(ClinicalObservation.eating_habits)) == normalized_eating,
+            ClinicalObservation.pain_level == pain_level,
+        )
+        if session.exec(q).first():
+            raise ValueError("Duplicate clinical observation exists for this patient.")
+
         obs = ClinicalObservation(patient_id=patient_db_id, author_id=author_id, **kwargs)
         session.add(obs)
         session.commit()
@@ -163,7 +183,20 @@ def add_insight(patient_db_id: int, author_id: int, note: str, tags_csv: str) ->
     Example:
         add_insight(1, 2, "Blood sugar stable, reduce dosage", "diabetes,medication")
     """
+
     with get_session() as session:
+        normalized_note = (note or "").strip().lower()
+        normalized_tags = ",".join(sorted([t.strip().lower() for t in (tags_csv or "").split(",") if t.strip()]))
+
+        # check for exact duplicate
+        q = select(Insight).where(
+            Insight.patient_id == patient_db_id,
+            func.lower(func.trim(Insight.note)) == normalized_note,
+            func.coalesce(func.lower(func.trim(Insight.tags)), "") == normalized_tags,
+        )
+        if session.exec(q).first():
+            raise ValueError("Duplicate insight exists for this patient.")
+
         insight = Insight(patient_id=patient_db_id, author_id=author_id, note=note, tags=tags_csv)
         session.add(insight)
         session.commit()

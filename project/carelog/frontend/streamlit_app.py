@@ -32,6 +32,9 @@ Date: October 2025
 import streamlit as st
 import httpx
 from typing import Any, Dict, List, Optional
+import time
+import pandas as pd
+
 
 # Base URL for backend API
 API = "http://localhost:8000"
@@ -326,6 +329,7 @@ def admin_dashboard():
                     if resp and resp.status_code == 200:
                         data = parse_json(resp) or {}
                         st.success(data.get("message", "Patient updated"))
+                        time.sleep(1.5)
                         st.rerun()
                     elif resp is not None:
                         st.error(get_error_message(resp))
@@ -488,6 +492,79 @@ def admin_dashboard():
             st.info("No inactive patients.")
     else:
         st.info("No patients in the system yet.")
+    
+    st.markdown("---")
+    st.subheader("Audit Log Viewer")
+
+    resp = api_get("/admin/audit-logs")
+    if resp and resp.status_code == 200:
+        data = parse_json(resp) or []
+        if not data:
+           st.info("No audit logs found.")
+        else:
+            df = pd.DataFrame([
+               {
+                   "Record ID": item.get("id", ""),
+                   "Timestamp": item.get("timestamp", "")[:19],
+                    "User ID": item.get("user_id", ""),
+                    "Action": item.get("action", ""),
+                    "Target": f"{item.get('target_type') or ''} {item.get('target_id') or ''}".strip(),
+                    "Details": item.get("details", ""),
+                }
+                for item in data
+            ])
+            st.dataframe(df, use_container_width=True, hide_index=True)
+    else:
+        st.error("Failed to load audit logs.")
+
+def update_patient():
+    """
+    Form for doctors and nurses to update patient details.
+
+    Includes:
+        - Name, Date of Birth
+    """
+    # Fetch all patients
+    patients: List[Dict[str, Any]] = []
+    patient_lookup: Dict[str, Dict[str, Any]] = {}
+    patients_resp = api_get("/admin/patients")
+
+    if patients_resp and patients_resp.status_code == 200:
+        data = parse_json(patients_resp) or []
+        if isinstance(data, list):
+            patients = data
+            patient_lookup = {p["patient_id"]: p for p in patients}
+    else:
+        st.error(get_error_message(patients_resp, "Unable to load patients."))
+
+    patient_choices = list(patient_lookup.keys())
+    # ---------- Update Patient ----------
+    if patients:
+        st.subheader("✏️ Update Patient Details")
+        with st.form("update_patient_details"):
+            selected_pid = st.selectbox("Select patient", patient_choices, format_func=lambda pid: f"{pid} – {patient_lookup[pid]['name']}")
+            new_name = st.text_input("New name (optional)")
+            new_dob = st.text_input("New date of birth (YYYY-MM-DD)")
+            submitted = st.form_submit_button("Save Changes")
+
+            if submitted:
+                payload = {}
+                if new_name.strip():
+                    payload["name"] = new_name.strip()
+                if new_dob.strip():
+                    payload["date_of_birth"] = new_dob.strip()
+
+                if not payload:
+                    st.info("No changes to apply.")
+                else:
+                    resp = api_put(f"/admin/patients/{selected_pid}", payload)
+                    if resp and resp.status_code == 200:
+                        data = parse_json(resp) or {}
+                        st.success(data.get("message", "Patient updated"))
+                        time.sleep(1.5)
+                        st.rerun()
+                    elif resp is not None:
+                        st.error(get_error_message(resp))
 
 # -------------------------------
 # Observation Form (Doctor/Nurse)
@@ -848,6 +925,8 @@ if st.session_state.token:
         elif st.session_state.role.lower() == "nurse":
             st.warning("⚠️ No patients assigned yet. Contact an administrator.")
 
+        update_patient()
+        st.markdown("---")
         observation_form()
         st.markdown("---")
         insight_form()

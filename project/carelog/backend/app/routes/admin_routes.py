@@ -30,6 +30,9 @@ from backend.auth import get_password_hash as hash_password
 from ..deps import get_db, require_role
 from ..audit import audit_log
 from backend import crud
+from backend.models import ClinicalObservation
+from sqlalchemy import desc
+from backend.models import AuditLog
 from sqlalchemy import desc, and_
 from sqlalchemy.exc import IntegrityError
 from datetime import datetime
@@ -458,6 +461,33 @@ def set_patient_status(
     })
     return {"message": "Patient status updated", "active": patient.active}
 
+@router.get("/audit-logs")
+def show_audit_logs(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin"))
+):
+    logs = (
+        db.query(AuditLog)
+        .order_by(AuditLog.timestamp.desc())
+        .limit(50)
+        .all()
+    )
+    
+    seen_ids = set()
+    result = []
+    for log in logs:
+        if log.id not in seen_ids:
+            seen_ids.add(log.id)
+            result.append({"id": log.id,
+                           "user_id": log.user_id,
+                           "action": log.action,
+                           "target_type": log.target_type,
+                           "target_id": log.target_id,
+                           "details": log.details,
+                           "timestamp": log.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                           })
+        
+    return result
 
 
 

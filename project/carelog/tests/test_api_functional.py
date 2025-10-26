@@ -123,3 +123,74 @@ class TestRBAC:
         """B-06: (EP Valid) Admin can access admin routes"""
         response = api_client.get("/admin/users", headers=admin_headers)
         assert response.status_code == 200
+
+# --- Test Group C: Record Management & Validation ---
+
+@pytest.mark.api
+@pytest.mark.records
+class TestRecordManagement:
+
+    PATIENT_ID = "P_REC_MGMT_TEST"
+
+    @pytest.fixture(scope="class", autouse=True)
+    def setup_patient(self, api_client: httpx.Client, admin_headers: Dict):
+        """Create a patient for this test class."""
+        payload = {"patient_id": self.PATIENT_ID, "name": "Record Mgmt", "date_of_birth": "2000-01-01"}
+        api_client.post("/admin/patients", json=payload, headers=admin_headers)
+        yield
+        # No cleanup, assume test DB
+
+    def test_c02_create_duplicate_patient(self, api_client: httpx.Client, admin_headers: Dict):
+        """C-02: (EP Invalid) Create Duplicate Patient (FR06-AC#2)"""
+        payload = {"patient_id": self.PATIENT_ID, "name": "Duplicate", "date_of_birth": "2000-01-01"}
+        response = api_client.post("/admin/patients", json=payload, headers=admin_headers)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Patient ID already exists"
+
+    def test_c03_log_on_inactive_patient(self, api_client: httpx.Client, admin_headers: Dict, test_data: Dict):
+        """C-03, C-04: (EP Invalid) Log Observation/Insight on Inactive Patient"""
+        # 1. Deactivate patient
+        status_payload = {"active": False}
+        r_deactivate = api_client.patch(f"/admin/patients/{self.PATIENT_ID}/status",
+                                        json=status_payload, headers=admin_headers)
+        assert r_deactivate.status_code == 200
+
+        # 2. Try to log observation
+        obs_payload = {
+            "patient_id": self.PATIENT_ID, "mood": "Calm", "eating_habits": "Normal",
+            "vitals": "Test", "diagnosis": "Test"
+        }
+        r_obs = api_client.post("/observations", json=obs_payload, headers=test_data['doctor_headers'])
+        assert r_obs.status_code == 400
+        assert "inactive" in r_obs.json()["detail"]
+
+        # 3. Try to log insight
+        ins_payload = {"patient_id": self.PATIENT_ID, "note": "Test", "tags": []}
+        r_ins = api_client.post("/insights", json=ins_payload, headers=test_data['doctor_headers'])
+        assert r_ins.status_code == 400
+        assert "inactive" in r_ins.json()["detail"]
+
+    @pytest.mark.parametrize("pain_level, expected_code", [
+        (0, 422),  # C-05: BVA (Min-1)
+        (1, 200),  # C-06: BVA (Min)
+        (10, 200), # C-07: BVA (Max)
+        (11, 422), # C-08: BVA (Max+1)
+    ])
+    def test_c05_pain_scale_bva(self, api_client: httpx.Client, test_data: Dict, pain_level, expected_code):
+        """C-05 to C-08: (BVA) Pain Level Scale Validation (FR11)"""
+        payload = {
+            "patient_id": test_data['p1_assigned_id'], "mood": "Calm", "eating_habits": "Normal",
+            "vitals": "Test", "pain_level": pain_level
+        }
+        response = api_client.post("/observations", json=payload, headers=test_data['doctor_headers'])
+        assert response.status_code == expected_code
+
+    def test_c09_vitals_required(self, api_client: httpx.Client, test_data: Dict):
+        """C-09: (EP Invalid) Vitals field is required (FR10-AC#3)"""
+        payload = {
+            "patient_id": test_data['p1_assigned_id'], "mood": "Calm", "eating_habits": "Normal",
+            "vitals": "  ", "diagnosis": "Test" # Empty string
+        }
+        response = api_client.post("/observations", json=payload, headers=test_data['doctor_headers'])
+        assert response.status_code == 400
+        assert "Vitals cannot be empty" in response.json()["detail"]
